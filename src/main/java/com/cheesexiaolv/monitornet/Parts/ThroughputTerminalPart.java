@@ -171,6 +171,14 @@ public class ThroughputTerminalPart extends AbstractDisplayPart implements ITerm
     }
 
     @Override
+    public void setGlobalRoutine(int routineOrdinal) {
+        int clamped = Math.max(0, Math.min(TerminalSettings.routineCount() - 1, routineOrdinal));
+        this.global = this.global.withRoutine(clamped);
+        this.overrides.replaceAll((k, v) -> v.withRoutine(clamped));
+        markDirty();
+    }
+
+    @Override
     public int getViewMode() {
         return this.viewMode;
     }

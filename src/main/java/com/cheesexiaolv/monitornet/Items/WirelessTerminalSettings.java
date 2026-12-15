@@ -84,6 +84,20 @@ public final class WirelessTerminalSettings implements ITerminalSettingsHost {
     }
 
     @Override
+    public void setGlobalRoutine(int routineOrdinal) {
+        int clamped = Math.max(0, Math.min(TerminalSettings.routineCount() - 1, routineOrdinal));
+        updateTag(tag -> {
+            var global = TerminalSettingsNbt.readGlobal(tag).withRoutine(clamped);
+            TerminalSettingsNbt.writeGlobal(tag, global);
+            var overrides = new HashMap<>(TerminalSettingsNbt.readOverrides(tag, this.registries));
+            if (!overrides.isEmpty()) {
+                overrides.replaceAll((k, v) -> v.withRoutine(clamped));
+                TerminalSettingsNbt.writeOverrides(tag, overrides, this.registries);
+            }
+        });
+    }
+
+    @Override
     public int getViewMode() {
         return TerminalSettingsNbt.readViewMode(tag());
     }

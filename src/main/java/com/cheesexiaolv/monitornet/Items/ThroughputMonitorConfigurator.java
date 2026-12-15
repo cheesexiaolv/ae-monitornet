@@ -1,5 +1,6 @@
 package com.cheesexiaolv.monitornet.Items;
 
+import com.cheesexiaolv.monitornet.Parts.AdvancedThroughputMonitorPart;
 import com.cheesexiaolv.monitornet.Parts.IMonitorRef;
 import com.cheesexiaolv.monitornet.Parts.MonitorRefs;
 import com.cheesexiaolv.monitornet.Parts.ThroughputMonitorPart;
@@ -48,6 +49,11 @@ public class ThroughputMonitorConfigurator extends Item {
         if (level.getBlockEntity(pos) instanceof IPartHost host) {
             IPart part = host.getPart(side);
             if (part == null) {
+                return InteractionResult.PASS;
+            }
+
+            // Advanced throughput monitors do not interact with the configurator.
+            if (part instanceof AdvancedThroughputMonitorPart) {
                 return InteractionResult.PASS;
             }
 

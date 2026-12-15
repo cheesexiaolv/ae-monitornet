@@ -181,6 +181,10 @@ public class AdvancedThroughputMonitorPart extends ThroughputMonitorPart impleme
 
     @Override
     public boolean onUseItemOn(ItemStack heldItem, Player player, InteractionHand hand, Vec3 pos) {
+        // Configurator has no interaction with the advanced monitor (neither cycles routine nor opens GUI).
+        if (isConfigurator(heldItem)) {
+            return false;
+        }
         return openMonitorMenu(player);
     }
 

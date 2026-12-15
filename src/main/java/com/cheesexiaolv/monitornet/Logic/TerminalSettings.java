@@ -74,4 +74,9 @@ public record TerminalSettings(ThroughputHistory.Window window, ThroughputHistor
     public TerminalSettings cycleRoutine() {
         return new TerminalSettings(window, metric, largeUnit, (routineOrdinal + 1) % ROUTINE_TICKS.length);
     }
+
+    public TerminalSettings withRoutine(int routineOrdinal) {
+        int clamped = Math.max(0, Math.min(ROUTINE_TICKS.length - 1, routineOrdinal));
+        return new TerminalSettings(window, metric, largeUnit, clamped);
+    }
 }

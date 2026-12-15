@@ -46,11 +46,19 @@ public final class TerminalSettingsNbt {
     }
 
     public static TerminalSettings readGlobal(CompoundTag data) {
-        return new TerminalSettings(
-                ThroughputHistory.Window.byOrdinal(data.getInt(KEY_WINDOW)),
-                ThroughputHistory.Metric.byOrdinal(data.getInt(KEY_METRIC)),
-                data.getBoolean(KEY_LARGE_UNIT),
-                data.getInt(KEY_ROUTINE));
+        var window = data.contains(KEY_WINDOW)
+                ? ThroughputHistory.Window.byOrdinal(data.getInt(KEY_WINDOW))
+                : TerminalSettings.DEFAULT.window();
+        var metric = data.contains(KEY_METRIC)
+                ? ThroughputHistory.Metric.byOrdinal(data.getInt(KEY_METRIC))
+                : TerminalSettings.DEFAULT.metric();
+        boolean largeUnit = data.contains(KEY_LARGE_UNIT)
+                ? data.getBoolean(KEY_LARGE_UNIT)
+                : TerminalSettings.DEFAULT.largeUnit();
+        int routine = data.contains(KEY_ROUTINE)
+                ? Math.max(0, Math.min(TerminalSettings.routineCount() - 1, data.getInt(KEY_ROUTINE)))
+                : TerminalSettings.DEFAULT.routineOrdinal();
+        return new TerminalSettings(window, metric, largeUnit, routine);
     }
 
     public static void writeViewMode(CompoundTag data, int viewMode) {

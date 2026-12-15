@@ -730,14 +730,20 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
             this.lastRowCount = this.menu.rowCount;
             updateScrollbar();
         }
+    }
 
-        // 有窗口开着就按服务端下发的间隔（配置项「图线绘制频率」换算而来）索要一次曲线：
-        // 服务端那份是完整的采样历史，随开随新；间隔默认 = 2 × 采样间隔
+    @Override
+    public void containerTick() {
+        super.containerTick();
+        // 按客户端 tick（20 Hz）与服务端下发的 tick 间隔对齐，避免挂在 updateBeforeRender 里随帧率刷包
         if (!this.windows.isEmpty()
                 && ++this.seriesRequestCooldown >= this.menu.chartRefreshIntervalTicks()) {
             this.seriesRequestCooldown = 0;
             for (TerminalWindow window : this.windows) {
-                this.menu.sendRequestRowSeries(indexOf(window.rowId));
+                int rowIndex = indexOf(window.rowId);
+                if (rowIndex >= 0) {
+                    this.menu.sendRequestRowSeries(rowIndex);
+                }
             }
         }
     }

@@ -475,14 +475,20 @@ public class ThroughputMonitorPart extends AbstractMonitorPart implements IGridT
     }
 
     /**
-     * Format a rate for display: above 10 or exactly 0 use AE2's amount abbreviation (e.g. 1.2k),
-     * otherwise keep two decimals (the magnitude is always positive; the sign is added by the caller).
+     * Format a rate for display: key types with sub-units (e.g. fluids: 1000 mB = 1 B) always use
+     * AE2's {@code formatAmount} so unit scaling matches {@link #valueUnitSuffix()}; plain types
+     * use abbreviation above 10 or at 0 and two decimals otherwise.
      */
     private String formatValue(double value) {
-        if (value > 10 || value == 0) {
-            return getDisplayed().formatAmount(Math.round(Math.abs(value)), AmountFormat.SLOT);
+        var displayed = getDisplayed();
+        double abs = Math.abs(value);
+        if (displayed != null && displayed.getType().getAmountPerUnit() > 1) {
+            return displayed.formatAmount(Math.round(abs), AmountFormat.SLOT);
         }
-        return String.format(Locale.ENGLISH, "%.2f", Math.abs(value));
+        if (abs > 10 || value == 0) {
+            return displayed.formatAmount(Math.round(abs), AmountFormat.SLOT);
+        }
+        return String.format(Locale.ENGLISH, "%.2f", abs);
     }
 
     private void updateState(long amount, long tick) {

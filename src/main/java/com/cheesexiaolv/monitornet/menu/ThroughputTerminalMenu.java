@@ -508,18 +508,15 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
     }
 
     /**
-     * 全局速率单位：把**所有行**的速率档位统一成一个值（0=t 1=s 2=m 3=10m）。
+     * 全局速率单位：把默认设置与所有行的速率档位统一成一个值（0=t 1=s 2=m）。
      *
      * <p>图线视图/子窗口里的"显示量、时间窗、单位"都是每行各自的，只有速率单位是全局的
      * （用户明确要求：全局按钮仅切换速度单位）。
      */
     private void setAllRoutines(Integer routineOrdinal) {
-        int value = routineOrdinal == null ? 1 : Math.max(0, Math.min(3, routineOrdinal));
-        for (var row : this.serverRows) {
-            var setting = this.settings.getSetting(row.key);
-            this.settings.setRowSetting(row.key, new TerminalSettings(
-                    setting.window(), setting.metric(), setting.largeUnit(), value));
-        }
+        int value = routineOrdinal == null ? 1
+                : Math.max(0, Math.min(TerminalSettings.routineCount() - 1, routineOrdinal));
+        this.settings.setGlobalRoutine(value);
         this.lastStructure = null; // 每行的档位都变了 → 强制重发全量
         refreshSelection();
         refreshChart();

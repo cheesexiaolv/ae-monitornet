@@ -27,6 +27,9 @@ public interface ITerminalSettingsHost {
     /** Per-row button: change only this row. */
     void setRowSetting(AEKey key, TerminalSettings setting);
 
+    /** Global rate routine button: update the default and all existing row overrides without clearing other per-row settings. */
+    void setGlobalRoutine(int routineOrdinal);
+
     /** View: {@link TerminalSettings#VIEW_TEXT} or {@link TerminalSettings#VIEW_CHART}. */
     int getViewMode();
 
