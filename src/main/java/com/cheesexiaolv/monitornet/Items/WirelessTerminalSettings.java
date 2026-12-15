@@ -39,30 +39,51 @@ public final class WirelessTerminalSettings implements ITerminalSettingsHost {
     private final ItemStack stack;
     private final HolderLookup.Provider registries;
 
+    /**
+     * Reference-equality cache keyed by the immutable {@link CustomData} component on {@link #stack}.
+     * Avoids cloning {@link CompoundTag} and re-parsing all overrides on every server tick.
+     */
+    private CustomData cachedSource;
+    private TerminalSettings cachedGlobal = TerminalSettings.DEFAULT;
+    private Map<AEKey, TerminalSettings> cachedOverrides = Map.of();
+    private int cachedViewMode = TerminalSettings.VIEW_TEXT;
+    private int cachedStyle = TerminalSettingsNbt.DEFAULT_STYLE;
+
     public WirelessTerminalSettings(ItemStack stack, HolderLookup.Provider registries) {
         this.stack = stack;
         this.registries = registries;
     }
 
-    /** A copy of the settings tag (writes go through {@link #updateTag}). */
-    private CompoundTag tag() {
-        return this.stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+    /** Reload cached fields only when the stack's immutable {@link CustomData} instance changed. */
+    private void ensureLoaded() {
+        CustomData current = this.stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
+        if (current == this.cachedSource) {
+            return;
+        }
+        CompoundTag tag = current.copyTag();
+        this.cachedGlobal = TerminalSettingsNbt.readGlobal(tag);
+        this.cachedOverrides = TerminalSettingsNbt.readOverrides(tag, this.registries);
+        this.cachedViewMode = TerminalSettingsNbt.readViewMode(tag);
+        this.cachedStyle = TerminalSettingsNbt.readStyle(tag);
+        this.cachedSource = current;
     }
 
-    /** Read-modify-write the settings tag on the item stack. */
+    /** Read-modify-write the settings tag on the item stack and invalidate the memory cache. */
     private void updateTag(Consumer<CompoundTag> action) {
         CustomData.update(DataComponents.CUSTOM_DATA, this.stack, action);
+        this.cachedSource = null;
     }
 
     @Override
     public TerminalSettings getGlobalSetting() {
-        return TerminalSettingsNbt.readGlobal(tag());
+        ensureLoaded();
+        return this.cachedGlobal;
     }
 
     @Override
     public TerminalSettings getSetting(AEKey key) {
-        var override = TerminalSettingsNbt.readOverrides(tag(), this.registries).get(key);
-        return override != null ? override : getGlobalSetting();
+        ensureLoaded();
+        return this.cachedOverrides.getOrDefault(key, this.cachedGlobal);
     }
 
     @Override
@@ -99,7 +120,8 @@ public final class WirelessTerminalSettings implements ITerminalSettingsHost {
 
     @Override
     public int getViewMode() {
-        return TerminalSettingsNbt.readViewMode(tag());
+        ensureLoaded();
+        return this.cachedViewMode;
     }
 
     @Override
@@ -109,7 +131,8 @@ public final class WirelessTerminalSettings implements ITerminalSettingsHost {
 
     @Override
     public int getTerminalStyle() {
-        return TerminalSettingsNbt.readStyle(tag());
+        ensureLoaded();
+        return this.cachedStyle;
     }
 
     @Override

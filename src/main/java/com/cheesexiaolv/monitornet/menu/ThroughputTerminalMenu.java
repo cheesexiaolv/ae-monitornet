@@ -1,7 +1,6 @@
 package com.cheesexiaolv.monitornet.menu;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -159,12 +158,12 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
     private final Map<AEKey, ThroughputHistory> clientHistories = new HashMap<>();
 
     /**
-     * 客户端：<b>服务端算好的曲线</b>（键同样是行的 key）。
+     * 客户端：<b>服务端算好的曲线</b>（键同样是行的 key，收包时解码一次缓存，避免每帧重复解析字符串）。
      *
      * <p>浮动子窗口画图优先用它 —— 客户端自记的那份只作兜底：刚开窗时它只有一两个样本，
      * 直接拿去画会从 0 拉出一条夸张的斜线；服务端那份是完整采样历史，开窗即准。
      */
-    private final Map<AEKey, String> clientSeries = new HashMap<>();
+    private final Map<AEKey, ThroughputHistory.Series> clientSeries = new HashMap<>();
 
     /** 服务端的采样间隔（全量包带来），客户端记账要用。 */
     private int clientSampleIntervalTicks = 20;
@@ -348,37 +347,85 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
             return;
         }
 
-        long[] amounts = new long[this.serverRows.size()];
-        double[] rates = new double[this.serverRows.size()];
-        for (int i = 0; i < this.serverRows.size(); i++) {
-            amounts[i] = this.serverRows.get(i).amount;
-            rates[i] = this.serverRows.get(i).ratePerTick;
-        }
-
-        var structure = this.serverRows.stream()
-                .map(row -> row.toTerminalRow(this.settings, this.rowIds.get(row.key), 0, 0))
-                .toList();
-        boolean structureChanged = !structure.equals(this.lastStructure);
-        boolean valuesChanged = !Arrays.equals(amounts, this.lastAmounts) || !Arrays.equals(rates, this.lastRates);
+        boolean structureChanged = !structureMatches(this.lastStructure);
+        boolean valuesChanged = !valuesMatch();
         if (!structureChanged && !valuesChanged) {
             return;
         }
 
-        this.lastStructure = structure;
+        int size = this.serverRows.size();
+        long[] amounts = new long[size];
+        double[] rates = new double[size];
+        for (int i = 0; i < size; i++) {
+            var row = this.serverRows.get(i);
+            amounts[i] = row.amount;
+            rates[i] = row.ratePerTick;
+        }
         this.lastAmounts = amounts;
         this.lastRates = rates;
 
         if (structureChanged) {
-            var rows = new ArrayList<TerminalRow>(this.serverRows.size());
-            for (var row : this.serverRows) {
-                rows.add(row.toTerminalRow(this.settings, this.rowIds.get(row.key), row.amount, row.ratePerTick));
+            var structure = new ArrayList<TerminalRow>(size);
+            var rows = new ArrayList<TerminalRow>(size);
+            for (int i = 0; i < size; i++) {
+                var row = this.serverRows.get(i);
+                int id = this.rowIds.get(row.key);
+                var structRow = row.toTerminalRow(this.settings, id, 0, 0);
+                structure.add(structRow);
+                // 复用刚构造好的 sources 列表与设置字段，只填当前数值，避免二次构建
+                rows.add(new TerminalRow(id, structRow.key(), amounts[i], rates[i], structRow.hasHistory(),
+                        structRow.largeUnit(), structRow.routineOrdinal(), structRow.windowOrdinal(),
+                        structRow.metricOrdinal(), structRow.sources()));
             }
+            this.lastStructure = structure;
             MonitorNetNetwork.sendToPlayer(player,
                     TerminalRowsPacket.full(rows, MonitorNetConfig.samplingIntervalTicks(),
                             MonitorNetConfig.chartRefreshIntervalTicks()));
         } else {
             MonitorNetNetwork.sendToPlayer(player, TerminalRowsPacket.values(amounts, rates));
         }
+    }
+
+    /** 轻量校验数值数组是否未变化，无变化时避免每 tick 分配新数组。 */
+    private boolean valuesMatch() {
+        int size = this.serverRows.size();
+        if (this.lastAmounts.length != size || this.lastRates.length != size) {
+            return false;
+        }
+        for (int i = 0; i < size; i++) {
+            var row = this.serverRows.get(i);
+            if (this.lastAmounts[i] != row.amount || Double.compare(this.lastRates[i], row.ratePerTick) != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** 轻量校验当前服务端行结构与上次全量包是否一致，静态 tick 零 DTO 分配。 */
+    private boolean structureMatches(@Nullable List<TerminalRow> previous) {
+        if (previous == null || previous.size() != this.serverRows.size()) {
+            return false;
+        }
+        for (int i = 0; i < this.serverRows.size(); i++) {
+            var row = this.serverRows.get(i);
+            var prev = previous.get(i);
+            if (prev.id() != this.rowIds.get(row.key)
+                    || !prev.key().equals(row.key)
+                    || prev.hasHistory() != (row.historySource != null)) {
+                return false;
+            }
+            var setting = this.settings.getSetting(row.key);
+            if (prev.largeUnit() != setting.largeUnit()
+                    || prev.routineOrdinal() != setting.routineOrdinal()
+                    || prev.windowOrdinal() != setting.window().ordinal()
+                    || prev.metricOrdinal() != setting.metric().ordinal()) {
+                return false;
+            }
+            if (!row.sourcesMatch(prev.sources())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // ------------------------------------------------------------------
@@ -404,10 +451,16 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
             this.clientHistories.keySet().removeIf(key -> !containsKey(message.rows(), key));
             this.clientSeries.keySet().removeIf(key -> !containsKey(message.rows(), key));
         } else if (message.mode() == TerminalRowsPacket.MODE_SERIES) {
-            // 服务端算好的曲线：按行的 key 存下来（行序号只在收包这一刻有意义）
+            // 服务端算好的曲线：收包时解码一次按 key 缓存，避免渲染阶段每帧重复 split / parseFloat
             int index = clientIndex(message.seriesRowIndex());
             if (index >= 0 && index < this.clientRows.size()) {
-                this.clientSeries.put(this.clientRows.get(index).key(), message.seriesData());
+                AEKey key = this.clientRows.get(index).key();
+                String encoded = message.seriesData();
+                if (encoded == null || encoded.isEmpty()) {
+                    this.clientSeries.remove(key);
+                } else {
+                    this.clientSeries.put(key, ThroughputHistory.decode(encoded));
+                }
             }
         } else if (message.mode() == TerminalRowsPacket.MODE_HIGHLIGHT) {
             // 「定位」高亮不走菜单（由 TerminalClientPackets 直接登记到静态的 ClientHighlights），
@@ -462,9 +515,9 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
         }
         TerminalRow row = this.clientRows.get(rowIndex);
 
-        String encoded = this.clientSeries.get(row.key());
-        if (encoded != null && !encoded.isEmpty()) {
-            return ThroughputHistory.decode(encoded);
+        ThroughputHistory.Series cached = this.clientSeries.get(row.key());
+        if (cached != null) {
+            return cached;
         }
 
         // 兜底：客户端自记的历史（显示量已归一，加速度按流速算）

@@ -82,9 +82,17 @@ public final class MonitorRefs {
         if (part == null) {
             return null;
         }
-        // Our own part: type-safe direct implementation
+        // Our own part: type-safe direct implementation (cached in WeakHashMap like AAE wrappers)
         if (part instanceof ThroughputMonitorPart own) {
-            return new PartMonitorRef(own);
+            synchronized (CACHE) {
+                IMonitorRef cached = CACHE.get(own);
+                if (cached != null) {
+                    return cached;
+                }
+                IMonitorRef created = new PartMonitorRef(own);
+                CACHE.put(own, created);
+                return created;
+            }
         }
         // The counterpart's part: only if the mod is loaded and its class resolves
         if (isProviderPart(part) && part instanceof AbstractMonitorPart monitorPart) {

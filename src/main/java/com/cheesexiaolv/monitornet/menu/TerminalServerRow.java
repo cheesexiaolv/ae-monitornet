@@ -24,10 +24,10 @@ import appeng.api.stacks.AEKey;
  */
 final class TerminalServerRow {
 
-    /** 行排序：按显示名（忽略大小写）→ 注册 ID；最终由菜单追加按行 ID 兜底。 */
+    /** 行排序：按预计算的显示名（忽略大小写）→ 注册 ID；最终由菜单追加按行 ID 兜底。 */
     static final Comparator<TerminalServerRow> ROW_ORDER = Comparator
-            .comparing((TerminalServerRow row) -> row.key.getDisplayName().getString(), String.CASE_INSENSITIVE_ORDER)
-            .thenComparing(row -> row.key.getId().toString());
+            .comparing((TerminalServerRow row) -> row.sortName, String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(row -> row.sortId);
 
     /** 来源排序：维度 → x → y → z → 档位 → 是否高级（AE2 的 Set 顺序不保证，排一下才稳定）。 */
     private static final Comparator<IMonitorRef> MONITOR_ORDER = Comparator
@@ -42,6 +42,8 @@ final class TerminalServerRow {
             .thenComparing(IMonitorRef::advanced);
 
     final AEKey key;
+    final String sortName;
+    final String sortId;
     final List<IMonitorRef> monitors = new ArrayList<>();
     /** 有历史曲线的高级监控器（本模组专属；AAE 的部件没有历史，这里恒为 null）。 */
     @Nullable
@@ -51,6 +53,8 @@ final class TerminalServerRow {
 
     TerminalServerRow(AEKey key) {
         this.key = key;
+        this.sortName = key.getDisplayName().getString();
+        this.sortId = key.getId().toString();
     }
 
     /**
@@ -132,5 +136,35 @@ final class TerminalServerRow {
         return new TerminalRow(id, this.key, amount, rate, this.historySource != null,
                 setting.largeUnit(), setting.routineOrdinal(),
                 setting.window().ordinal(), setting.metric().ordinal(), List.copyOf(sources));
+    }
+
+    /** 零分配检查当前监控器来源列表是否与上次全量包里的 {@code sources} 完全一致。 */
+    boolean sourcesMatch(List<TerminalRow.Source> previous) {
+        if (previous.size() != this.monitors.size()) {
+            return false;
+        }
+        for (int i = 0; i < this.monitors.size(); i++) {
+            var monitor = this.monitors.get(i);
+            var prev = previous.get(i);
+            if (!prev.pos().equals(monitor.pos())
+                    || prev.routineOrdinal() != monitor.routineOrdinal()
+                    || prev.advanced() != monitor.advanced()
+                    || !dimensionMatches(prev.dimension(), monitor.dimension())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean dimensionMatches(String expected, @Nullable net.minecraft.resources.ResourceLocation actual) {
+        if (actual == null) {
+            return expected.isEmpty();
+        }
+        String ns = actual.getNamespace();
+        String path = actual.getPath();
+        return expected.length() == ns.length() + 1 + path.length()
+                && expected.charAt(ns.length()) == ':'
+                && expected.startsWith(ns)
+                && expected.endsWith(path);
     }
 }
