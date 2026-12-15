@@ -29,5 +29,19 @@
   "gui.ae_monitornet.window.close": "Close this window",
   "gui.ae_monitornet.window.btn.metric.storage": "Amt",
   "gui.ae_monitornet.window.btn.metric.flow": "Flow",
-  "gui.ae_monitornet.window.tip.locate": "Highlight this monitor in the world"
+  "gui.ae_monitornet.window.tip.locate": "Highlight this monitor in the world",
+  "item.ae_monitornet.storage_unit_terminal": "ME Storage Unit Terminal",
+  "gui.ae_monitornet.unit_terminal.title": "Storage Units",
+  "gui.ae_monitornet.unit_terminal.tip.stored": "Stored in unit: %s",
+  "gui.ae_monitornet.unit_terminal.tip.priority": "Priority: %s",
+  "gui.ae_monitornet.unit_terminal.tip.slots": "Cell slots: %s / %s",
+  "gui.ae_monitornet.unit_terminal.tip.types": "Stored types: %s",
+  "gui.ae_monitornet.unit_terminal.tip.pos": "Pos: %s",
+  "gui.ae_monitornet.unit_terminal.tip.truncated": "Truncated to first 512 types (use search to filter)",
+  "gui.ae_monitornet.unit_terminal.tip.locate": "Highlight this storage unit in the world",
+  "gui.ae_monitornet.unit_terminal.tip.click_collapse": "Click to collapse",
+  "gui.ae_monitornet.unit_terminal.tip.click_expand": "Click to expand",
+  "gui.ae_monitornet.unit_terminal.tip.collapse_all": "Collapse all",
+  "gui.ae_monitornet.unit_terminal.tip.expand_all": "Expand all",
+  "gui.ae_monitornet.unit_terminal.offline": "ME Network Offline"
 }

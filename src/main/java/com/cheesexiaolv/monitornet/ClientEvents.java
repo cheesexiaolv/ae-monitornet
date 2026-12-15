@@ -3,9 +3,11 @@ package com.cheesexiaolv.monitornet;
 import com.cheesexiaolv.monitornet.Init.ModItems;
 import com.cheesexiaolv.monitornet.client.TerminalClientPackets;
 import com.cheesexiaolv.monitornet.client.gui.AdvancedThroughputMonitorScreen;
+import com.cheesexiaolv.monitornet.client.gui.StorageUnitTerminalScreen;
 import com.cheesexiaolv.monitornet.client.gui.ThroughputTerminalScreen;
 import com.cheesexiaolv.monitornet.client.gui.WirelessThroughputTerminalScreen;
 import com.cheesexiaolv.monitornet.menu.AdvancedThroughputMonitorMenu;
+import com.cheesexiaolv.monitornet.menu.StorageUnitTerminalMenu;
 import com.cheesexiaolv.monitornet.menu.ThroughputTerminalMenu;
 import com.cheesexiaolv.monitornet.menu.ThroughputTerminalWirelessMenu;
 import com.cheesexiaolv.monitornet.network.MonitorNetNetwork;
@@ -86,7 +88,8 @@ public class ClientEvents {
                 ModItems.THROUGHPUT_MONITOR.get(),
                 ModItems.ADVANCED_THROUGHPUT_MONITOR.get(),
                 ModItems.THROUGHPUT_TERMINAL.get(),
-                ModItems.WIRELESS_THROUGHPUT_TERMINAL.get());
+                ModItems.WIRELESS_THROUGHPUT_TERMINAL.get(),
+                ModItems.STORAGE_UNIT_TERMINAL.get());
     }
 
     /**
@@ -121,9 +124,15 @@ public class ClientEvents {
                     "/screens/throughput_terminal.json");
         }
 
+        InitScreens.register(
+                event,
+                StorageUnitTerminalMenu.TYPE,
+                StorageUnitTerminalScreen::new,
+                "/screens/storage_unit_terminal.json");
+
         // 屏幕注册失败同样是"静默"的（菜单能开、但没有任何屏幕 → 客户端看不到界面，日志无痕），
         // 所以像部件模型 / 指南那样留一行启动日志作为"登记确实发生过"的直接证据。
-        LOGGER.info("Registered 3 menu screens (advanced monitor / terminal / wireless terminal)");
+        LOGGER.info("Registered 4 menu screens (advanced monitor / terminal / wireless terminal / storage unit terminal)");
     }
 
     @SubscribeEvent
@@ -133,6 +142,7 @@ public class ClientEvents {
             // 通道本身在 MonitorNetNetwork 里由 RegisterPayloadHandlersEvent 建立，这里只把"客户端做什么"接上去，
             // 网络类因此不必 import 客户端类型。
             MonitorNetNetwork.setClientHandler(TerminalClientPackets::handle);
+            MonitorNetNetwork.setStorageUnitsClientHandler(TerminalClientPackets::handleStorageUnits);
         });
     }
 

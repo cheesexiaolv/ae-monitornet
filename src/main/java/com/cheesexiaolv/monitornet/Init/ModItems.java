@@ -5,6 +5,7 @@ import com.cheesexiaolv.monitornet.Items.ThroughputMonitorConfigurator;
 import com.cheesexiaolv.monitornet.Items.WirelessThroughputTerminalItem;
 import com.cheesexiaolv.monitornet.Parts.AdvancedThroughputMonitorPart;
 import com.cheesexiaolv.monitornet.Parts.MonitorRefs;
+import com.cheesexiaolv.monitornet.Parts.StorageUnitTerminalPart;
 import com.cheesexiaolv.monitornet.Parts.ThroughputMonitorPart;
 import com.cheesexiaolv.monitornet.Parts.ThroughputTerminalPart;
 import com.cheesexiaolv.monitornet.xmod.ae2wtlib.AE2WtLibHook;
@@ -123,6 +124,15 @@ public class ModItems {
 
     public static final DeferredHolder<Item, Item> WIRELESS_THROUGHPUT_TERMINAL =
             ITEMS.register("wireless_throughput_terminal", ModItems::wirelessTerminal);
+
+    // 6. storage unit terminal: grouped view by network storage hosts (drives / chests / storage buses)
+    public static final DeferredHolder<Item, PartItem<StorageUnitTerminalPart>> STORAGE_UNIT_TERMINAL =
+            ITEMS.register("storage_unit_terminal",
+                    () -> new PartItem<>(
+                            new Item.Properties(),
+                            StorageUnitTerminalPart.class,
+                            StorageUnitTerminalPart::new
+                    ));
 
     /**
      * 无线终端物品的工厂：装了 AE2WTLib 就用它的通用终端子类（{@code ItemWT}），否则用不依赖它的基类。

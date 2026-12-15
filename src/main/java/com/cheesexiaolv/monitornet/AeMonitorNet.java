@@ -66,6 +66,7 @@ public class AeMonitorNet {
                         output.accept(ModItems.ADVANCED_THROUGHPUT_MONITOR.get());
                         output.accept(ModItems.THROUGHPUT_TERMINAL.get());
                         output.accept(ModItems.WIRELESS_THROUGHPUT_TERMINAL.get());
+                        output.accept(ModItems.STORAGE_UNIT_TERMINAL.get());
                     })
                     .build());
 
