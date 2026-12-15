@@ -17,8 +17,8 @@ import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Mod entry point for MC 1.21.1 / NeoForge 21.1.
@@ -41,7 +41,7 @@ import org.apache.logging.log4j.Logger;
 public class AeMonitorNet {
     public static final String MODID = "ae_monitornet";
 
-    private static final Logger LOGGER = LogManager.getLogger(MODID);
+    private static final Logger LOGGER = LoggerFactory.getLogger(MODID);
 
     /**
      * Creative tab (a registry object since 1.20; unchanged in 1.21.1 apart from the

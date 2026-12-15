@@ -137,7 +137,7 @@ public final class MonitorRefs {
             if (isProviderLoaded()) {
                 providerPartClasses = AaeMonitorRef.resolvePartClasses();
                 if (providerPartClasses.isEmpty()) {
-                    appeng.core.AELog.warn("AE MonitorNet: an addon providing a throughput monitor ({}) is loaded but its "
+                    appeng.core.AELog.warn("AE MonitorNet: an addon providing a throughput monitor (%s) is loaded but its "
                             + "throughput monitor part could not be resolved; its monitors will not show up in the "
                             + "terminal", String.join(" / ", PROVIDER_MODIDS));
                 }

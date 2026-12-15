@@ -129,7 +129,7 @@ public final class AE2WtLibHook {
 
             if (!(ModItems.wirelessTerminal() instanceof ItemWT item)) {
                 // 只有"装了 AE2WTLib"时 ModItems 才会造 ItemWT 子类；走到这里说明两边的判断不一致。
-                AELog.warn("AE MonitorNet: {} is not an AE2WTLib ItemWT (it should be created by "
+                AELog.warn("AE MonitorNet: %s is not an AE2WTLib ItemWT (it should be created by "
                                 + "ModItems#createWirelessTerminal() when ae2wtlib is present); skipping WUT registration",
                         ModItems.wirelessTerminal().getDescriptionId());
                 return;

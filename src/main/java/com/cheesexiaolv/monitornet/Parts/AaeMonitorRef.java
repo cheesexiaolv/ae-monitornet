@@ -152,7 +152,7 @@ final class AaeMonitorRef implements IMonitorRef {
             Object result = method.invoke(this.part, player.getItemInHand(hand), player, hand, clickLocation);
             return result instanceof Boolean changed && changed;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            AELog.warn("AE MonitorNet: failed to cycle the AdvancedAE throughput monitor routine", e);
+            AELog.warn(e, "AE MonitorNet: failed to cycle the AdvancedAE throughput monitor routine");
             return false;
         }
     }
@@ -193,7 +193,7 @@ final class AaeMonitorRef implements IMonitorRef {
             return partClass.getMethod("onUseItemOn", net.minecraft.world.item.ItemStack.class,
                     Player.class, InteractionHand.class, Vec3.class);
         } catch (ReflectiveOperationException | RuntimeException e) {
-            AELog.warn("AE MonitorNet: the AdvancedAE part is present but onUseItemOn is unavailable", e);
+            AELog.warn(e, "AE MonitorNet: the AdvancedAE part is present but onUseItemOn is unavailable");
             return null;
         }
     }
