@@ -16,7 +16,9 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 
 import appeng.api.features.GridLinkables;
+import appeng.api.upgrades.Upgrades;
 import appeng.core.AppEng;
+import appeng.core.definitions.AEItems;
 import appeng.items.tools.powered.WirelessTerminalItem;
 
 /**
@@ -94,6 +96,10 @@ public class CommonEvents {
     public static void onCommonSetup(FMLCommonSetupEvent event) {
         event.enqueueWork(() -> {
             var item = ModItems.WIRELESS_THROUGHPUT_TERMINAL.get();
+            var energy = AEItems.ENERGY_CARD;
+            if (Upgrades.getMaxInstallable(energy, item) == 0) {
+                Upgrades.add(energy, item, 2);
+            }
             if (GridLinkables.get(item) == null) {
                 GridLinkables.register(item, WirelessTerminalItem.LINKABLE_HANDLER);
             }

@@ -44,6 +44,7 @@ public class ThroughputTerminalWirelessMenu extends ThroughputTerminalMenu {
         // 所以设置宿主多带一个 HolderLookup.Provider —— 与 Items.WirelessTerminalSettings 的 2 参构造约定一致。
         super(TYPE, id, playerInventory, host,
                 new WirelessTerminalSettings(host.getItemStack(), host.getPlayer().level().registryAccess()));
+        setupUpgrades(host.getUpgrades());
     }
 
     /**
