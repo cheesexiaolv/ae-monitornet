@@ -1,5 +1,6 @@
 package com.cheesexiaolv.monitornet.xmod.ae2wtlib;
 
+import com.cheesexiaolv.monitornet.AeMonitorNet;
 import com.cheesexiaolv.monitornet.Init.ModItems;
 import com.cheesexiaolv.monitornet.menu.ThroughputTerminalWirelessMenu;
 
@@ -140,7 +141,7 @@ public final class AE2WtLibHook {
             // 而不是物品图标，这样 WUT 切换面板里一眼能认出是我们的终端。
             Icon icon = new Icon(0, 0, 16, 16,
                     new Icon.Texture(
-                            ResourceLocation.fromNamespaceAndPath("ae_monitornet", "textures/item/wireless_tab_icon.png"),
+                            ResourceLocation.fromNamespaceAndPath(AeMonitorNet.MODID, "textures/item/wireless_tab_icon.png"),
                             16, 16));
 
             // 宿主工厂 -> ThroughputTerminalWirelessMenuHost（WTMenuHost 子类，支持量子桥接卡，

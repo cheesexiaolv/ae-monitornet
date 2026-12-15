@@ -45,8 +45,12 @@ public final class MonitorRefs {
 
     /** Whether the counterpart is present (any id matches). */
     public static boolean isProviderLoaded() {
+        var modList = ModList.get();
+        if (modList == null) {
+            return false;
+        }
         for (String modid : PROVIDER_MODIDS) {
-            if (ModList.get().isLoaded(modid)) {
+            if (modList.isLoaded(modid)) {
                 return true;
             }
         }

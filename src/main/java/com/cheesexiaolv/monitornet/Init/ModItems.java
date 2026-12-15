@@ -4,6 +4,7 @@ import com.cheesexiaolv.monitornet.AeMonitorNet;
 import com.cheesexiaolv.monitornet.Items.ThroughputMonitorConfigurator;
 import com.cheesexiaolv.monitornet.Items.WirelessThroughputTerminalItem;
 import com.cheesexiaolv.monitornet.Parts.AdvancedThroughputMonitorPart;
+import com.cheesexiaolv.monitornet.Parts.MonitorRefs;
 import com.cheesexiaolv.monitornet.Parts.ThroughputMonitorPart;
 import com.cheesexiaolv.monitornet.Parts.ThroughputTerminalPart;
 import com.cheesexiaolv.monitornet.xmod.ae2wtlib.AE2WtLibHook;
@@ -11,7 +12,6 @@ import com.cheesexiaolv.monitornet.xmod.ae2wtlib.AE2WtLibPlugin;
 import appeng.items.parts.PartItem;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.Item;
-import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -30,34 +30,11 @@ public class ModItems {
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, AeMonitorNet.MODID);
 
     /**
-     * Other mods that already provide the "throughput monitor" niche.
-     *
-     * <p>1.20.1/1.21.1 counterpart is AdvancedAE ({@code advanced_ae}); {@code aebackports} /
-     * {@code aaemonitor} are historical ids of our own 1.19.2 addons. Recognising them costs
-     * nothing: if a pack ships several at once, only one kind of throughput monitor ends up
-     * craftable/visible.
-     */
-    private static final String[] PROVIDER_MODIDS = { "advanced_ae", "aebackports", "aaemonitor" };
-
-    private static boolean isProviderLoaded() {
-        var modList = ModList.get();
-        if (modList == null) {
-            return false;
-        }
-        for (String modid : PROVIDER_MODIDS) {
-            if (modList.isLoaded(modid)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
      * Whether THIS mod provides the basic throughput monitor.
      *
      * <p>When the other mod is present our {@code throughput_monitor} is still registered (old
      * worlds keep their parts) but is not shown in the creative tab and has no recipe
-     * ({@code data/ae_monitornet/recipes/throughput_monitor.json} uses the mod_loaded condition).
+     * ({@code data/ae_monitornet/recipe/throughput_monitor.json} uses the mod_loaded condition).
      * Lazy evaluation on purpose: static initialisers run during mod construction, before
      * {@code ModList} is guaranteed to be ready.
      */
@@ -65,7 +42,7 @@ public class ModItems {
 
     public static boolean providesBasicMonitor() {
         if (basicMonitorProvided == null) {
-            basicMonitorProvided = !isProviderLoaded();
+            basicMonitorProvided = !MonitorRefs.isProviderLoaded();
         }
         return basicMonitorProvided;
     }

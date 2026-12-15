@@ -1,5 +1,6 @@
 package com.cheesexiaolv.monitornet.menu;
 
+import com.cheesexiaolv.monitornet.Logic.KeyUnits;
 import com.cheesexiaolv.monitornet.Parts.IAdvancedThroughputMonitorHost;
 
 import java.util.Locale;
@@ -108,24 +109,18 @@ public class AdvancedThroughputMonitorMenu extends AEBaseMenu {
         this.valueUnit = "";
 
         if (displayed != null) {
-            // 单位完全由 key 类型推导，不写死流体：
-            //   getAmountPerUnit() = 1 个显示单位含多少基础单位（流体 1000，物品 1）
-            //   getUnitSymbol()    = 显示单位符号（流体 "B"，物品 null）
-            // → 于是"小单位"= m+符号（mB）、"大单位"= 符号（B）；其它类型（魔力/FE/气体等）同样适用。
             var type = displayed.getType();
             int perUnit = Math.max(1, type.getAmountPerUnit());
             String symbol = type.getUnitSymbol();
-            boolean divisible = symbol != null && perUnit > 1;
+            boolean divisible = KeyUnits.hasUnitChoice(displayed);
             boolean useLargeUnit = divisible && this.fluidUnitB;
 
             this.fluidDisplayed = divisible;
-            this.valueUnit = symbol == null ? ""
-                    : useLargeUnit ? symbol : (divisible ? "m" + symbol : symbol);
+            this.valueUnit = KeyUnits.valueUnit(displayed, useLargeUnit);
 
             long amount = host.getAmount();
             double rate = Math.abs(host.getLastReportedValue());
-            // 小单位显示成 m+符号（mB）；不可分类型直接用符号（如 FE）；物品无符号
-            String smallSuffix = symbol == null ? "" : (divisible ? "m" + symbol : symbol);
+            String smallSuffix = KeyUnits.valueUnit(displayed, false);
             if (useLargeUnit) {
                 this.amountText = String.format(Locale.ENGLISH, "%,d", amount / perUnit) + symbol;
                 this.rateText = String.format(Locale.ENGLISH, "%,.2f", rate / perUnit) + symbol;

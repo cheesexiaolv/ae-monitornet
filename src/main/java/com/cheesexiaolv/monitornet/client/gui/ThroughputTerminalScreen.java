@@ -2,7 +2,6 @@ package com.cheesexiaolv.monitornet.client.gui;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 import javax.annotation.Nullable;
 
@@ -424,7 +423,7 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
                 drawRowContent(guiGraphics, row, rowTop);
 
                 if (index == hovered) {
-                    tooltip = buildRowTooltip(row);
+                    tooltip = TerminalRowFormat.buildRowTooltip(row);
                 }
             }
 
@@ -449,108 +448,15 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
                     ICON_X, rowTop, row.key());
         }
 
-        String amount = amountText(row);
+        String amount = TerminalRowFormat.amountText(row);
         guiGraphics.drawString(this.font, amount, AMOUNT_RIGHT - this.font.width(amount), rowTop + 5,
                 COL_TEXT, false);
 
-        String rate = rowRateText(row);
+        String rate = TerminalRowFormat.rowRateText(row);
         double perRoutine = row.ratePerTick() * TerminalSettings.routineTicks(row.routineOrdinal());
         int rateColor = perRoutine > 0 ? COL_POS : perRoutine < 0 ? COL_NEG : COL_TEXT_DIM;
         guiGraphics.drawString(this.font, rate, RATE_RIGHT - this.font.width(rate), rowTop + 5,
                 rateColor, false);
-    }
-
-    /** 行的悬停提示：名称 / 存量 / 速率 / 各来源监控器。 */
-    private List<Component> buildRowTooltip(TerminalRow row) {
-        var lines = new ArrayList<Component>();
-        lines.add(row.key().getDisplayName());
-        lines.add(Component.translatable("gui.ae_monitornet.terminal.tip.amount", amountText(row)));
-        lines.add(Component.translatable("gui.ae_monitornet.terminal.tip.rate", rateText(row)));
-        for (var source : row.sources()) {
-            String prefix = source.advanced() ? "★ " : "· ";
-            lines.add(Component.literal(prefix + shortDimension(source.dimension()) + " "
-                    + source.pos().toShortString()));
-        }
-        if (!row.hasHistory()) {
-            lines.add(Component.translatable("gui.ae_monitornet.terminal.tip.no_history"));
-        }
-        return lines;
-    }
-
-    private static String shortDimension(String dimension) {
-        int idx = dimension.indexOf(':');
-        return idx < 0 ? dimension : dimension.substring(idx + 1);
-    }
-
-    // ------------------------------------------------------------------
-    // 单位换算（与菜单里的推导保持一致，客户端按每行自己的设置显示）
-    // ------------------------------------------------------------------
-
-    /**
-     * 该行的显示单位后缀（流体 mB/B，物品为空）。
-     *
-     * <p>{@code static} 包可见：浮动子窗口（{@link TerminalWindow}）复用同一套换算，保证两处显示一致。
-     */
-    static String unitOf(TerminalRow row) {
-        var type = row.key().getType();
-        String symbol = type.getUnitSymbol();
-        if (symbol == null) {
-            return "";
-        }
-        boolean divisible = type.getAmountPerUnit() > 1;
-        return divisible ? (row.largeUnit() ? symbol : "m" + symbol) : symbol;
-    }
-
-    /**
-     * 图表纵轴的单位（与菜单里 {@code unitFor} 的推导一致）。
-     *
-     * <p>存量 = 单位符号；流速 = 单位/档位；加速度 = 单位/档位/秒。
-     */
-    static String unitText(TerminalRow row, ThroughputHistory.Metric metric) {
-        String valueUnit = unitOf(row);
-        String rateUnit = TerminalSettings.routineUnit(row.routineOrdinal());
-        return switch (metric) {
-            case AMOUNT -> valueUnit;
-            case RATE -> valueUnit + "/" + rateUnit;
-            case ACCELERATION -> valueUnit + "/" + rateUnit + "/s";
-        };
-    }
-
-    /** 该行的数值（按大小单位换算后）。 */
-    private static double displayValue(TerminalRow row, double baseValue) {
-        var type = row.key().getType();
-        int perUnit = Math.max(1, type.getAmountPerUnit());
-        boolean divisible = type.getUnitSymbol() != null && perUnit > 1;
-        return divisible && row.largeUnit() ? baseValue / perUnit : baseValue;
-    }
-
-    static String amountText(TerminalRow row) {
-        return compact(displayValue(row, row.amount())) + unitOf(row);
-    }
-
-    /** 列表里的速率：紧凑数值 + "/t|s|m"，不带单位符号（单位在存量列和悬停提示里）。 */
-    static String rowRateText(TerminalRow row) {
-        double value = displayValue(row, row.ratePerTick() * TerminalSettings.routineTicks(row.routineOrdinal()));
-        return signedCompact(value) + "/" + TerminalSettings.routineUnit(row.routineOrdinal());
-    }
-
-    /** 悬停提示里的完整速率（带单位符号）。 */
-    static String rateText(TerminalRow row) {
-        double value = displayValue(row, row.ratePerTick() * TerminalSettings.routineTicks(row.routineOrdinal()));
-        return signedCompact(value) + unitOf(row) + "/" + TerminalSettings.routineUnit(row.routineOrdinal());
-    }
-
-    private static String signedCompact(double value) {
-        double abs = Math.abs(value);
-        String text = abs >= 10 ? ChartMath.format((float) abs) : String.format(Locale.ENGLISH, "%.2f", abs);
-        String sign = value > 0 ? "+" : value < 0 ? "-" : "";
-        return sign + text;
-    }
-
-    /** 紧凑数值：1.2G / 45M / 302.2K / 1234（避免大数字把列撑爆）。 */
-    private static String compact(double value) {
-        // 格式化只有一处实现（与折线图共用 ChartMath），列宽相关的阈值/小数位保持不变
-        return ChartMath.formatCompact(value);
     }
 
     // ------------------------------------------------------------------

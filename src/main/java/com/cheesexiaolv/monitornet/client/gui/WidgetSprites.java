@@ -1,5 +1,7 @@
 package com.cheesexiaolv.monitornet.client.gui;
 
+import com.cheesexiaolv.monitornet.AeMonitorNet;
+
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 
@@ -22,7 +24,7 @@ import net.minecraft.resources.ResourceLocation;
 public final class WidgetSprites {
 
     public static final ResourceLocation SHEET =
-            ResourceLocation.fromNamespaceAndPath("ae_monitornet", "textures/gui/widgets.png");
+            ResourceLocation.fromNamespaceAndPath(AeMonitorNet.MODID, "textures/gui/widgets.png");
     public static final int SHEET_W = 80;
     public static final int SHEET_H = 48;
 

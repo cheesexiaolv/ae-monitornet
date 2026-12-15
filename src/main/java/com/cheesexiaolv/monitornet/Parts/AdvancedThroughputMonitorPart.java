@@ -1,6 +1,7 @@
 package com.cheesexiaolv.monitornet.Parts;
 
 import com.cheesexiaolv.monitornet.MonitorNetConfig;
+import com.cheesexiaolv.monitornet.Logic.KeyUnits;
 import com.cheesexiaolv.monitornet.Logic.ThroughputHistory;
 import com.cheesexiaolv.monitornet.menu.AdvancedThroughputMonitorMenu;
 
@@ -72,7 +73,7 @@ public class AdvancedThroughputMonitorPart extends ThroughputMonitorPart impleme
             .build();
 
     /** Rate history (for the line chart). Capacity and sampling interval both come from the config. */
-    private final ThroughputHistory history = new ThroughputHistory(capacityFromConfig());
+    private final ThroughputHistory history = new ThroughputHistory(MonitorNetConfig.historyCapacity());
 
     /** Tick accumulator until the next sample. */
     private int sampleAccumulator;
@@ -94,14 +95,6 @@ public class AdvancedThroughputMonitorPart extends ThroughputMonitorPart impleme
 
     public AdvancedThroughputMonitorPart(IPartItem<?> partItem) {
         super(partItem);
-    }
-
-    private static int capacityFromConfig() {
-        try {
-            return MonitorNetConfig.HISTORY_CAPACITY.get();
-        } catch (Exception e) {
-            return 3600;
-        }
     }
 
     @Override
@@ -176,19 +169,8 @@ public class AdvancedThroughputMonitorPart extends ThroughputMonitorPart impleme
     public ThroughputHistory.Series series(ThroughputHistory.Window window, ThroughputHistory.Metric metric,
             int routineTicks, boolean largeUnit) {
         var series = this.history.series(window, metric, routineTicks);
-        float[] values = series.values();
-        // Large-unit conversion: generic via the key type's getAmountPerUnit() (fluid 1000, items 1,
-        // other types as they define it)
-        var displayed = getDisplayed();
-        if (largeUnit && displayed != null && values.length > 0) {
-            var type = displayed.getType();
-            int perUnit = Math.max(1, type.getAmountPerUnit());
-            if (perUnit > 1 && type.getUnitSymbol() != null) {
-                float factor = 1f / perUnit;
-                for (int i = 0; i < values.length; i++) {
-                    values[i] *= factor;
-                }
-            }
+        if (largeUnit) {
+            KeyUnits.scaleToLargeUnit(getDisplayed(), series.values());
         }
         return series;
     }

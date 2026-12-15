@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 
 import javax.annotation.Nullable;
 
+import com.cheesexiaolv.monitornet.Logic.KeyUnits;
 import com.cheesexiaolv.monitornet.Logic.TerminalSettings;
 import com.cheesexiaolv.monitornet.Logic.ThroughputHistory;
 import com.cheesexiaolv.monitornet.network.TerminalRow;
@@ -307,10 +308,10 @@ public class TerminalWindow {
         }
         guiGraphics.drawString(font, clipped, textX, slotY + 3, row.hasHistory() ? COL_TEXT : COL_TEXT_DIM, false);
 
-        String amount = ThroughputTerminalScreen.amountText(row);
+        String amount = TerminalRowFormat.amountText(row);
         guiGraphics.drawString(font, amount, textRight - font.width(amount), slotY + 13, COL_TEXT, false);
 
-        String rate = ThroughputTerminalScreen.rowRateText(row);
+        String rate = TerminalRowFormat.rowRateText(row);
         double perRoutine = row.ratePerTick() * TerminalSettings.routineTicks(row.routineOrdinal());
         int rateColor = perRoutine > 0 ? COL_POS : perRoutine < 0 ? COL_NEG : COL_TEXT_DIM;
         guiGraphics.drawString(font, rate, textX, slotY + 13, rateColor, false);
@@ -343,7 +344,7 @@ public class TerminalWindow {
         ThroughputHistory.Window windowValue = ThroughputHistory.Window.byOrdinal(row.windowOrdinal());
         ThroughputHistory.Metric metric = ThroughputHistory.Metric.byOrdinal(row.metricOrdinal());
         ThroughputChart.draw(guiGraphics, font, chartX, chartY, CHART_W, CHART_H, series,
-                windowValue.seconds, ThroughputTerminalScreen.unitText(row, metric),
+                windowValue.seconds, TerminalRowFormat.unitText(row, metric),
                 metric != ThroughputHistory.Metric.AMOUNT,
                 screen.hoverContext(mouseX, mouseY));
     }
@@ -572,12 +573,7 @@ public class TerminalWindow {
             if (!this.unitOnly) {
                 return true;
             }
-            // 与菜单 hasUnitChoice 的推导一致：有单位符号且 1 单位含多个量（流体 mB/B，物品没有）
-            if (row == null) {
-                return false;
-            }
-            var type = row.key().getType();
-            return type.getUnitSymbol() != null && type.getAmountPerUnit() > 1;
+            return row != null && KeyUnits.hasUnitChoice(row.key());
         }
 
         Component hint() {

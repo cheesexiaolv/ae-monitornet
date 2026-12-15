@@ -2,19 +2,17 @@ package com.cheesexiaolv.monitornet.menu;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.cheesexiaolv.monitornet.MonitorNetConfig;
+import com.cheesexiaolv.monitornet.Logic.KeyUnits;
 import com.cheesexiaolv.monitornet.Logic.TerminalSettings;
 import com.cheesexiaolv.monitornet.Logic.TerminalSettingsNbt;
 import com.cheesexiaolv.monitornet.Logic.ThroughputHistory;
-import com.cheesexiaolv.monitornet.Parts.AdvancedThroughputMonitorPart;
-import com.cheesexiaolv.monitornet.Parts.IMonitorRef;
 import com.cheesexiaolv.monitornet.Parts.ITerminalSettingsHost;
-import com.cheesexiaolv.monitornet.Parts.MonitorRefs;
 import com.cheesexiaolv.monitornet.Parts.ThroughputTerminalPart;
 import com.cheesexiaolv.monitornet.network.MonitorNetNetwork;
 import com.cheesexiaolv.monitornet.network.TerminalRow;
@@ -178,12 +176,12 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
     private final ITerminalSettingsHost settings;
 
     /** 服务端：权威行（带零件引用，用于读历史曲线）。 */
-    private final List<ServerRow> serverRows = new ArrayList<>();
+    private final List<TerminalServerRow> serverRows = new ArrayList<>();
 
     /** 上一次发出去的结构指纹（null = 还没发过全量）。 */
     @Nullable
     private List<TerminalRow> lastStructure;
-    private final Map<AEKey, Integer> rowIds = new java.util.HashMap<>();
+    private final Map<AEKey, Integer> rowIds = new HashMap<>();
     private int nextRowId;
     private int selectedId = -1;
 
@@ -209,10 +207,6 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
 
     /** 曲线重算节流（每 4 tick 一次就够）。 */
     private int chartTickCounter;
-
-    private static final Comparator<ServerRow> ROW_ORDER = Comparator
-            .comparing((ServerRow row) -> row.key.getDisplayName().getString(), String.CASE_INSENSITIVE_ORDER)
-            .thenComparing(row -> row.key.getId().toString());
 
     public ThroughputTerminalMenu(int id, Inventory playerInventory, ThroughputTerminalPart part) {
         this(TYPE, id, playerInventory, part, part);
@@ -278,13 +272,13 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
         this.networkAvailable = grid != null;
 
         if (grid != null) {
-            Map<AEKey, ServerRow> byKey = new LinkedHashMap<>();
-            collectMonitors(grid, byKey);
+            Map<AEKey, TerminalServerRow> byKey = new LinkedHashMap<>();
+            TerminalServerRow.collectMonitors(grid, byKey);
             this.rowIds.keySet().retainAll(byKey.keySet());
             for (var key : byKey.keySet()) this.rowIds.computeIfAbsent(key, ignored -> this.nextRowId++);
             this.serverRows.addAll(byKey.values());
-            // 稳定排序：客户端用行序号索引，顺序必须两边一致
-            this.serverRows.sort(ROW_ORDER.thenComparingInt(row -> this.rowIds.get(row.key)));
+            // 稳定排序：排序后以稳定行 ID 兜底，保证两端一致
+            this.serverRows.sort(TerminalServerRow.ROW_ORDER.thenComparingInt(row -> this.rowIds.get(row.key)));
         }
 
         for (var row : this.serverRows) {
@@ -292,49 +286,6 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
         }
         this.rowCount = this.serverRows.size();
         this.selectedRow = serverIndex(this.selectedId);
-    }
-
-    /**
-     * 收集本网络上的所有吞吐量监控器：
-     * <b>本模组 自己的</b>（普通 + 高级）以及<b>装了 AdvancedAE 时它的</b>监控器。
-     *
-     * <p>⚠️ 必须像 AE2 的样板管理终端那样<b>遍历 {@code getMachineClasses()} 再按可赋值性筛选</b>：
-     * AE2 的 {@code Grid} 是按节点宿主的<b>运行时类</b>登记机器的（{@code Grid.java:105}
-     * {@code gridNode.getOwner().getClass()}），所以直接
-     * {@code grid.getActiveMachines(ThroughputMonitorPart.class)} 只会命中普通监控器，
-     * 派生出来的高级监控器（{@code AdvancedThroughputMonitorPart}）会漏掉。
-     *
-     * <p>AAE 的部件是另一个包里的另一个类（不认识我们的基类），所以这里改走
-     * {@link MonitorRefs#isMonitorClass} + {@link MonitorRefs#of}：它内部对 AAE 那侧
-     * 只在"装了该 mod"时才反射解析，并统一包装成 {@link IMonitorRef} 给 {@link ServerRow} 用。
-     */
-    private void collectMonitors(IGrid grid, Map<AEKey, ServerRow> byKey) {
-        for (var machineClass : grid.getMachineClasses()) {
-            if (!MonitorRefs.isMonitorClass(machineClass)) {
-                continue;
-            }
-            collectFromClass(grid, machineClass, byKey);
-        }
-    }
-
-    /**
-     * 把一个具体零件类下的所有活动零件收进行表。
-     *
-     * <p>这里用的是"原始 Class + getActiveMachines(raw)"：AAE 的类我们拿不到泛型类型，
-     * 也不能 import，所以统一按 {@code Class<?>} 处理，再交给 {@link MonitorRefs#of} 包装。
-     */
-    private void collectFromClass(IGrid grid, Class<?> monitorClass, Map<AEKey, ServerRow> byKey) {
-        for (var monitor : grid.getActiveMachines(monitorClass)) {
-            IMonitorRef ref = MonitorRefs.of(monitor);
-            if (ref == null) {
-                continue;
-            }
-            AEKey key = ref.displayed();
-            if (key == null) {
-                continue;
-            }
-            byKey.computeIfAbsent(key, ServerRow::new).addMonitor(ref);
-        }
     }
 
     /** 选中行的档位同步（"本行"按钮组显示用）。 */
@@ -352,10 +303,8 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
         this.rowMetric = displayMetric(setting).ordinal();
         this.rowLargeUnit = setting.largeUnit();
         this.rowRoutine = setting.routineOrdinal();
-        this.rowHasUnit = hasUnitChoice(row.key);
+        this.rowHasUnit = KeyUnits.hasUnitChoice(row.key);
         this.selectedName = row.key.getDisplayName().getString();
-
-
     }
 
     /** 选中行的曲线（服务端算好再同步，客户端只负责画）。 */
@@ -374,7 +323,7 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
         var metric = displayMetric(setting);
         this.chartWindowSeconds = setting.window().seconds;
         this.chartMetric = metric.ordinal();
-        this.chartUnit = unitFor(row.key, setting, metric);
+        this.chartUnit = KeyUnits.chartUnit(row.key, setting.largeUnit(), setting.routineOrdinal(), metric);
         this.selectedName = row.key.getDisplayName().getString();
 
         var history = row.historySource;
@@ -425,40 +374,12 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
                 rows.add(row.toTerminalRow(this.settings, this.rowIds.get(row.key), row.amount, row.ratePerTick));
             }
             MonitorNetNetwork.sendToPlayer(player,
-                    TerminalRowsPacket.full(rows, sampleIntervalFromConfig(), chartRefreshIntervalFromConfig()));
+                    TerminalRowsPacket.full(rows, MonitorNetConfig.samplingIntervalTicks(),
+                            MonitorNetConfig.chartRefreshIntervalTicks()));
         } else {
             MonitorNetNetwork.sendToPlayer(player, TerminalRowsPacket.values(amounts, rates));
         }
     }
-
-    /** 服务端采样间隔（客户端要按同一个节奏记账）。 */
-    private static int sampleIntervalFromConfig() {
-        try {
-            return Math.max(1, com.cheesexiaolv.monitornet.MonitorNetConfig.SAMPLING_INTERVAL_TICKS.get());
-        } catch (Exception e) {
-            return 20;
-        }
-    }
-
-    /**
-     * 图线刷新间隔（tick）= {@code max(1, round(采样间隔 / chartRefreshMultiplier))}。
-     *
-     * <p>{@code chartRefreshMultiplier} 就是配置里的「图线绘制频率」：1.0 = 与服务端采样同速，
-     * 0.5 = 每两个采样周期刷一次（默认）。算好后随全量包下发给客户端（单机/联机一致）。
-     */
-    private static int chartRefreshIntervalFromConfig() {
-        int sampling = sampleIntervalFromConfig();
-        try {
-            double multiplier = com.cheesexiaolv.monitornet.MonitorNetConfig.CHART_REFRESH_MULTIPLIER.get();
-            if (multiplier <= 0.0) {
-                multiplier = 0.5;
-            }
-            return Math.max(1, (int) Math.round(sampling / multiplier));
-        } catch (Exception e) {
-            return Math.max(1, sampling * 2);
-        }
-    }
-
 
     // ------------------------------------------------------------------
     // 客户端收到的行数据
@@ -610,8 +531,8 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
         this.terminalStyle = this.settings.getTerminalStyle();
     }
 
-    private void selectRow(Integer index) {
-        this.selectedId = index == null ? -1 : index;
+    private void selectRow(Integer rowId) {
+        this.selectedId = rowId == null ? -1 : rowId;
         int value = serverIndex(this.selectedId);
         this.selectedRow = value >= 0 && value < this.serverRows.size() ? value : -1;
         refreshSelection();
@@ -624,14 +545,15 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
      * <p>用<b>该行自己的设置</b>算：窗口长度 / 显示量 / 速率档 / 大单位 —— 与客户端行数据里带的那份一致，
      * 所以点按钮改档位之后立刻再请求一次就能拿到新档位的曲线。
      *
-     * <p>曲线源是该行的 {@link AdvancedThroughputMonitorPart}（{@link ServerRow#historySource}）：
+     * <p>曲线源是该行的 {@link AdvancedThroughputMonitorPart}（{@link TerminalServerRow#historySource}）：
      * 没有（该行只有普通监控器）就回一个空串，客户端会退回自己记的那份兜底。
      */
-    private void requestRowSeries(Integer rowIndex) {
+    private void requestRowSeries(Integer rowId) {
         if (!(getPlayer() instanceof ServerPlayer player)) {
             return;
         }
-        int index = rowIndex == null ? -1 : serverIndex(rowIndex);
+        int id = rowId == null ? -1 : rowId;
+        int index = serverIndex(id);
         String encoded = "";
         if (index >= 0 && index < this.serverRows.size()) {
             var row = this.serverRows.get(index);
@@ -643,10 +565,8 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
                 encoded = ThroughputHistory.encode(series);
             }
         }
-        MonitorNetNetwork.sendToPlayer(player, TerminalRowsPacket.series(rowIndex, encoded));
+        MonitorNetNetwork.sendToPlayer(player, TerminalRowsPacket.series(id, encoded));
     }
-
-
 
     /**
      * 浮动子窗口的「定位」：把该行<b>第一个来源监控器</b>的方块坐标发给客户端去描边。
@@ -656,11 +576,11 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
      * 把坐标 + 维度 + 持续时长发给客户端，客户端再调自己的渲染钩子画描边
      * （见 {@code ClientHighlights}）。<b>只借机制</b>：EAE 那套箭头/图标一律不抄。
      */
-    private void locateRow(Integer rowIndex) {
+    private void locateRow(Integer rowId) {
         if (!(getPlayer() instanceof ServerPlayer player)) {
             return;
         }
-        int index = rowIndex == null ? -1 : serverIndex(rowIndex);
+        int index = rowId == null ? -1 : serverIndex(rowId);
         if (index < 0 || index >= this.serverRows.size()) {
             return;
         }
@@ -668,7 +588,7 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
         if (row.monitors.isEmpty()) {
             return;
         }
-        // 与悬停提示里的来源列表同序（ServerRow.computeValues 已按 维度→x→y→z 排好）
+        // 与悬停提示里的来源列表同序（TerminalServerRow.computeValues 已按 维度→x→y→z 排好）
         var monitor = row.monitors.get(0);
         var pos = monitor.pos();
         var dimension = monitor.dimension();
@@ -709,7 +629,7 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
     // ------------------------------------------------------------------
 
     @Nullable
-    private ServerRow selectedServerRow() {
+    private TerminalServerRow selectedServerRow() {
         if (this.selectedRow < 0 || this.selectedRow >= this.serverRows.size()) {
             return null;
         }
@@ -728,12 +648,6 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
         return null;
     }
 
-    /** 该 key 是否有大小单位之分（与菜单里的显示推导保持一致）。 */
-    private static boolean hasUnitChoice(AEKey key) {
-        var type = key.getType();
-        return type.getUnitSymbol() != null && type.getAmountPerUnit() > 1;
-    }
-
     /**
      * 界面上的"显示量"：<b>加速度已经从界面撤掉了</b>，有效值只可能是储量 / 流速。
      *
@@ -748,110 +662,6 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
     /** 某个 {@link TerminalSettings} 的有效显示量（已归一）。 */
     private static ThroughputHistory.Metric displayMetric(TerminalSettings setting) {
         return displayMetric(setting.metric());
-    }
-
-    /** 纵轴 / 速率单位（由 key 类型与档位推导；{@code metric} 传归一后的显示量）。 */
-    private static String unitFor(AEKey key, TerminalSettings setting, ThroughputHistory.Metric metric) {
-        var type = key.getType();
-        int perUnit = Math.max(1, type.getAmountPerUnit());
-        String symbol = type.getUnitSymbol();
-        boolean divisible = symbol != null && perUnit > 1;
-        String valueUnit = symbol == null ? ""
-                : (divisible && setting.largeUnit() ? symbol : (divisible ? "m" + symbol : symbol));
-        String rateUnit = ThroughputTerminalPart.routineUnit(setting.routineOrdinal());
-        return switch (metric) {
-            case AMOUNT -> valueUnit;
-            case RATE -> valueUnit + "/" + rateUnit;
-            case ACCELERATION -> valueUnit + "/" + rateUnit + "/s";
-        };
-    }
-
-    /**
-     * 服务端一行（可能由多个监控器供给）。
-     *
-     * <p>持的是 {@link IMonitorRef} 而不是具体的零件类型 —— 这样 本模组 自家的监控器与
-     * AAE 的监控器能混在同一张表里（同 key 合并、按坐标排序、选最细档位当数值来源，
-     * 这些逻辑都与实现无关）。
-     */
-    private static final class ServerRow {
-
-        /** 来源排序：维度 → x → y → z（AE2 的 Set 顺序不保证，排一下才稳定）。 */
-        private static final Comparator<IMonitorRef> MONITOR_ORDER = Comparator
-                .comparing((IMonitorRef monitor) -> {
-                    var dimension = monitor.dimension();
-                    return dimension == null ? "" : dimension.toString();
-                })
-                .thenComparingInt(monitor -> monitor.pos().getX())
-                .thenComparingInt(monitor -> monitor.pos().getY())
-                .thenComparingInt(monitor -> monitor.pos().getZ())
-                .thenComparingInt(IMonitorRef::routineOrdinal)
-                .thenComparing(IMonitorRef::advanced);
-
-        final AEKey key;
-        final List<IMonitorRef> monitors = new ArrayList<>();
-        /** 有历史曲线的高级监控器（本模组 专属；AAE 的部件没有历史，这里恒为 null）。 */
-        @Nullable
-        AdvancedThroughputMonitorPart historySource;
-        long amount;
-        double ratePerTick;
-
-        ServerRow(AEKey key) {
-            this.key = key;
-        }
-
-        void addMonitor(IMonitorRef monitor) {
-            this.monitors.add(monitor);
-            if (this.historySource == null && monitor.historySource() instanceof AdvancedThroughputMonitorPart advanced) {
-                this.historySource = advanced;
-            }
-        }
-
-        /**
-         * 数值来源：优先有历史的高级监控器（它按全局采样间隔走），否则取档位最细的那个；
-         * 档位相同就按坐标取第一个。同一网络里同 key 的数据本来就是同一份，取谁都不会改变结果。
-         */
-        void computeValues() {
-            // AE2 给的是 Set，迭代顺序不保证 → 先按（维度, x, y, z）排序：
-            // 这样数值来源、悬停提示里的来源列表、以及结构指纹（决定要不要重发全量）每次都是一致的
-            this.monitors.sort(MONITOR_ORDER);
-
-            IMonitorRef source = null;
-            if (this.historySource != null) {
-                // 高级监控器是"自家零件"，找到与它对应的那一个包装
-                for (var monitor : this.monitors) {
-                    if (monitor.historySource() == this.historySource) {
-                        source = monitor;
-                        break;
-                    }
-                }
-            }
-            if (source == null) {
-                source = this.monitors.get(0);
-                for (var monitor : this.monitors) {
-                    if (monitor.routineOrdinal() < source.routineOrdinal()) {
-                        source = monitor;
-                    }
-                }
-            }
-            this.amount = source.amount();
-            this.ratePerTick = source.lastReportedValue() / Math.max(1, source.routineTicks());
-        }
-
-        TerminalRow toTerminalRow(ITerminalSettingsHost settings, int id, long amount, double rate) {
-            var setting = settings.getSetting(this.key);
-            var sources = new ArrayList<TerminalRow.Source>(this.monitors.size());
-            for (var monitor : this.monitors) {
-                var dimension = monitor.dimension();
-                sources.add(new TerminalRow.Source(
-                        monitor.pos(),
-                        dimension == null ? "" : dimension.toString(),
-                        monitor.routineOrdinal(),
-                        monitor.advanced()));
-            }
-            return new TerminalRow(id, this.key, amount, rate, this.historySource != null,
-                    setting.largeUnit(), setting.routineOrdinal(),
-                    setting.window().ordinal(), setting.metric().ordinal(), List.copyOf(sources));
-        }
     }
 
     // ------------------------------------------------------------------

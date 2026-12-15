@@ -1,5 +1,6 @@
 package com.cheesexiaolv.monitornet.Parts;
 
+import com.cheesexiaolv.monitornet.MonitorNetConfig;
 import com.cheesexiaolv.monitornet.Items.ThroughputMonitorConfigurator;
 import com.cheesexiaolv.monitornet.Logic.ThroughputCache;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -113,6 +114,9 @@ public class ThroughputMonitorPart extends AbstractMonitorPart implements IGridT
      */
     private static final String TAG_KEY = "monitornetKey";
 
+    private static final ResourceLocation AAE_CONFIGURATOR_ID =
+            ResourceLocation.fromNamespaceAndPath("advanced_ae", "throughput_monitor_configurator");
+
     private final ThroughputCache cache = new ThroughputCache(CACHE_SIZE);
     protected double lastReportedValue = 0;
     protected String lastHumanReadableValue = "";
@@ -178,18 +182,14 @@ public class ThroughputMonitorPart extends AbstractMonitorPart implements IGridT
     public void writeToNBT(CompoundTag data, HolderLookup.Provider registries) {
         super.writeToNBT(data, registries);
         writeConfiguredKey(data, registries);
-        data.putDouble("lastValue", this.lastReportedValue);
-        data.putString("throughput", this.lastHumanReadableValue);
-        data.putInt("routine", this.workRoutine.ordinal());
+        writeDisplayFields(data);
     }
 
     @Override
     public void readFromNBT(CompoundTag data, HolderLookup.Provider registries) {
         super.readFromNBT(data, registries);
         restoreConfiguredKey(data, registries);
-        this.lastReportedValue = data.getDouble("lastValue");
-        this.lastHumanReadableValue = data.getString("throughput");
-        this.workRoutine = WorkRoutine.fromInt(data.getInt("routine"));
+        readDisplayFields(data);
     }
 
     /**
@@ -246,14 +246,22 @@ public class ThroughputMonitorPart extends AbstractMonitorPart implements IGridT
     @Override
     public void writeVisualStateToNBT(CompoundTag data) {
         super.writeVisualStateToNBT(data);
-        data.putDouble("lastValue", this.lastReportedValue);
-        data.putString("throughput", this.lastHumanReadableValue);
-        data.putInt("routine", this.workRoutine.ordinal());
+        writeDisplayFields(data);
     }
 
     @Override
     public void readVisualStateFromNBT(CompoundTag data) {
         super.readVisualStateFromNBT(data);
+        readDisplayFields(data);
+    }
+
+    private void writeDisplayFields(CompoundTag data) {
+        data.putDouble("lastValue", this.lastReportedValue);
+        data.putString("throughput", this.lastHumanReadableValue);
+        data.putInt("routine", this.workRoutine.ordinal());
+    }
+
+    private void readDisplayFields(CompoundTag data) {
         this.lastReportedValue = data.getDouble("lastValue");
         this.lastHumanReadableValue = data.getString("throughput");
         this.workRoutine = WorkRoutine.fromInt(data.getInt("routine"));
@@ -315,15 +323,14 @@ public class ThroughputMonitorPart extends AbstractMonitorPart implements IGridT
      * <p>装了 AAE 时我们的配置器不进创造栏、也没有配方（避免两把同名工具），玩家手里只会有
      * AAE 那把；这里按物品 id 识别它，保证档位仍然能用手持物品切换。
      */
-    private static boolean isConfigurator(ItemStack stack) {
+    protected static boolean isConfigurator(ItemStack stack) {
         if (stack.isEmpty()) {
             return false;
         }
         if (stack.getItem() instanceof ThroughputMonitorConfigurator) {
             return true;
         }
-        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()
-                .equals("advanced_ae:throughput_monitor_configurator");
+        return AAE_CONFIGURATOR_ID.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()));
     }
 
     /** Cycle to the next display routine (per t/s/m). Also called by the GUI unit switches. */
@@ -398,11 +405,7 @@ public class ThroughputMonitorPart extends AbstractMonitorPart implements IGridT
      * @return the configured {@code samplingIntervalTicks} (falls back to 20 = 1 second)
      */
     protected static int samplingIntervalFromConfig() {
-        try {
-            return Math.max(1, com.cheesexiaolv.monitornet.MonitorNetConfig.SAMPLING_INTERVAL_TICKS.get());
-        } catch (Exception e) {
-            return 20;
-        }
+        return MonitorNetConfig.samplingIntervalTicks();
     }
 
     @Override

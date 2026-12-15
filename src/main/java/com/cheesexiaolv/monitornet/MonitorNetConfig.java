@@ -54,5 +54,30 @@ public final class MonitorNetConfig {
         SPEC = builder.build();
     }
 
+    /** Configured sampling interval in ticks (falls back to 20 before server config loads). */
+    public static int samplingIntervalTicks() {
+        return SPEC.isLoaded() ? Math.max(1, SAMPLING_INTERVAL_TICKS.get()) : 20;
+    }
+
+    /** Configured history buffer capacity (falls back to 3600 before server config loads). */
+    public static int historyCapacity() {
+        return SPEC.isLoaded() ? HISTORY_CAPACITY.get() : 3600;
+    }
+
+    /**
+     * Chart refresh interval in ticks: {@code max(1, round(samplingIntervalTicks / chartRefreshMultiplier))}.
+     */
+    public static int chartRefreshIntervalTicks() {
+        int sampling = samplingIntervalTicks();
+        if (!SPEC.isLoaded()) {
+            return Math.max(1, sampling * 2);
+        }
+        double multiplier = CHART_REFRESH_MULTIPLIER.get();
+        if (multiplier <= 0.0) {
+            multiplier = 0.5;
+        }
+        return Math.max(1, (int) Math.round(sampling / multiplier));
+    }
+
     private MonitorNetConfig() {}
 }
