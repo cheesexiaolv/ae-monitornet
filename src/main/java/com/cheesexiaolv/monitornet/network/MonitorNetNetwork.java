@@ -61,17 +61,6 @@ public final class MonitorNetNetwork {
     private MonitorNetNetwork() {
     }
 
-    /**
-     * 1.20.1 的初始化入口，<b>在 1.21.1 已无实际动作</b>。
-     *
-     * <p>NeoForge 的载荷注册是事件驱动（见 {@link #onRegisterPayloads}），不再有"建通道"这一步。
-     * 保留这个方法是<b>为了兼容 1.20.1 形状的调用点</b>（旧入口类里 {@code MonitorNetNetwork.init()} 一行原样可留），
-     * 避免移植时为了删一行而改动入口类。
-     */
-    public static void init() {
-        // 无需操作：PayloadRegistrar 注册由 RegisterPayloadHandlersEvent 触发。
-    }
-
     /** 客户端登记包处理器（只在客户端调用；服务端保持空实现）。 */
     public static void setClientHandler(Consumer<TerminalRowsPacket> handler) {
         clientHandler = handler == null ? message -> {

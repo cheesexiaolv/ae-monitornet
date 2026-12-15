@@ -528,20 +528,6 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
     }
 
     /**
-     * 客户端：取某一行的历史（没有就返回 null）。
-     *
-     * <p>窗口式界面用它自己算曲线：{@code history.series(window, metric, routineTicks)}。
-     * 内部按<b>行的 key</b> 查表，所以服务端重发全量包不会让曲线归零。
-     */
-    @Nullable
-    public ThroughputHistory historyFor(int rowIndex) {
-        if (rowIndex < 0 || rowIndex >= this.clientRows.size()) {
-            return null;
-        }
-        return this.clientHistories.get(this.clientRows.get(rowIndex).key());
-    }
-
-    /**
      * 客户端：取某一行要画的曲线 —— <b>优先用服务端算好的那份</b>（见 {@link #requestRowSeries}）。
      *
      * <p>服务端还没回过（或该行没有高级监控器）时，退回客户端自记的历史现算一份：
@@ -806,8 +792,6 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
         /** 有历史曲线的高级监控器（本模组 专属；AAE 的部件没有历史，这里恒为 null）。 */
         @Nullable
         AdvancedThroughputMonitorPart historySource;
-        @Nullable
-        IMonitorRef valueSource;
         long amount;
         double ratePerTick;
 
@@ -849,7 +833,6 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
                     }
                 }
             }
-            this.valueSource = source;
             this.amount = source.amount();
             this.ratePerTick = source.lastReportedValue() / Math.max(1, source.routineTicks());
         }
@@ -874,10 +857,6 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
     // ------------------------------------------------------------------
     // 供屏幕调用的发送入口（sendClientAction 是 protected）
     // ------------------------------------------------------------------
-
-    public void sendSetView(int mode) {
-        sendClientAction("setView", mode);
-    }
 
     /** 供界面调用：全局速率单位（作用于所有行）。 */
     public void sendSetAllRoutines(int routineOrdinal) {
@@ -923,9 +902,5 @@ public class ThroughputTerminalMenu extends AEBaseMenu {
 
     public void sendToggleRowUnit() {
         sendClientAction("rowUnit");
-    }
-
-    public void sendCycleRowRoutine() {
-        sendClientAction("rowRoutine");
     }
 }

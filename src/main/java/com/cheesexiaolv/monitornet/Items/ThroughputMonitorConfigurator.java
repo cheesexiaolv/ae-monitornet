@@ -15,7 +15,7 @@ import org.jetbrains.annotations.NotNull;
 
 /**
  * Throughput monitor configurator: right-click a monitor to cycle its rate routine
- * (per tick / second / minute / 10 minutes).
+ * (per tick / second / minute).
  *
  * <p>One configurator should work for both mods:
  * <ul>

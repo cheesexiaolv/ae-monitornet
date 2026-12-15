@@ -110,7 +110,7 @@ public class TerminalWindow {
     /** 窗口左上角（面板相对坐标；可以为负 / 超出面板 —— 允许拖到面板外）。 */
     public int x;
     public int y;
-    /** 本窗口盯着的行序号（打开时固定：列表滚动/翻页不会改变它盯哪一行）。 */
+    /** 本窗口盯着的稳定行 ID（打开时固定：列表滚动/排序/增删不会改变它盯哪一行）。 */
     public final int rowId;
     /** 是否正在被拖动。 */
     public boolean dragging;
@@ -133,11 +133,8 @@ public class TerminalWindow {
     /** 点关闭按钮时的回调（屏幕负责把自己从窗口列表里摘掉）。 */
     private final Consumer<TerminalWindow> closeAction;
 
-    /** 已经点过关闭（等屏幕把它摘掉）。 */
-    private boolean closeRequested;
-
     /**
-     * @param rowId    本窗口对应的行序号
+     * @param rowId       本窗口对应的稳定行 ID
      * @param startX      开窗时的 x（面板相对）
      * @param startY      开窗时的 y（面板相对，负值会被抬到 0）
      * @param closeAction 点关闭按钮时的回调（屏幕负责把自己从窗口列表里摘掉）
@@ -407,8 +404,8 @@ public class TerminalWindow {
         }
         int newX = (int) (mx - this.dragX);
         int newY = (int) (my - this.dragY);
-        this.x = clampTo(newX, -WIDTH + DRAG_KEEP_W, screenWidth - DRAG_KEEP_W);
-        this.y = clampTo(newY, 0, screenHeight - DRAG_KEEP_H);
+        this.x = ChartMath.clamp(newX, -WIDTH + DRAG_KEEP_W, screenWidth - DRAG_KEEP_W);
+        this.y = ChartMath.clamp(newY, 0, screenHeight - DRAG_KEEP_H);
     }
 
     /**
@@ -436,15 +433,9 @@ public class TerminalWindow {
         return isInside(mx, my, x, y, WIDTH, HEIGHT);
     }
 
-    /** 请求关窗：回调让屏幕把自己从窗口列表里摘掉，并记下"我已经关了"。 */
+    /** 请求关窗：回调让屏幕把自己从窗口列表里摘掉。 */
     public void requestClose() {
-        this.closeRequested = true;
         this.closeAction.accept(this);
-    }
-
-    /** 是否已经请求关闭。 */
-    public boolean isCloseRequested() {
-        return this.closeRequested;
     }
 
     /** 是否有按钮正被按住（屏幕在 mouseReleased 里用它决定要不要把事件吃掉）。 */
@@ -471,8 +462,6 @@ public class TerminalWindow {
     // ------------------------------------------------------------------
     // 按钮文字（AE 风格：按钮上只写"当前值/功能"，全称在悬停提示里）
     // ------------------------------------------------------------------
-
-    /** 「定位」按钮已移到总终端列表行（见 {@code ThroughputTerminalScreen}）。 */
 
     /**
      * 显示量：储量 / 流速。
@@ -559,17 +548,11 @@ public class TerminalWindow {
         return mx >= bx && mx < bx + bw && my >= by && my < by + bh;
     }
 
-    private static int clampTo(int value, int min, int max) {
-        int lo = Math.min(min, max);
-        int hi = Math.max(min, max);
-        return Math.max(lo, Math.min(hi, value));
-    }
-
     /**
-     * 窗口里的按钮（标题栏的和槽行的共用这个结构）。
+     * 窗口里的按钮（标题栏与定位/关闭共用这个结构）。
      *
      * @param langKey  悬停提示的本地化键
-     * @param width    按钮宽度（长按钮 25，关闭键 12，定位 30）
+     * @param width    按钮宽度（长按钮 26，关闭/定位短按钮 14）
      * @param unitOnly 是否只在"有大小单位之分"的行（流体等）上出现
      * @param label    按钮文字（只写当前值/功能，AE 风格短标；可翻译文本）
      * @param action   点击行为

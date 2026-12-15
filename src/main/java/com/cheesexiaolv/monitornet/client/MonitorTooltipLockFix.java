@@ -23,7 +23,7 @@ import appeng.parts.reporting.AbstractMonitorPart;
  *   <li>反射把 AE2 那个 provider 从注册表里摘掉；</li>
  *   <li>注册我们自己的等价 provider —— 对普通监控器保留锁定行，对高级监控器不再输出。</li>
  * </ol>
- * 反射针对固定版本 AE2 12.9.9，失败时只记日志、不影响游戏。
+ * 反射针对 AE2 19.2 的 {@code PartTooltipProviders}，失败时只记日志、不影响游戏。
  */
 public final class MonitorTooltipLockFix implements BodyProvider<AbstractMonitorPart> {
 

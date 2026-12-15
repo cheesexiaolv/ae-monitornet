@@ -148,10 +148,6 @@ public class AdvancedThroughputMonitorMenu extends AEBaseMenu {
         this.chartMetric = host.getChartMetric().ordinal();
     }
 
-    public IAdvancedThroughputMonitorHost getHost() {
-        return this.host;
-    }
-
     /** 供屏幕调用：发送"切换档位"客户端动作（sendClientAction 是 protected，屏幕非子类不能直接调）。 */
     public void sendCycleRoutine() {
         sendClientAction("cycleRoutine");

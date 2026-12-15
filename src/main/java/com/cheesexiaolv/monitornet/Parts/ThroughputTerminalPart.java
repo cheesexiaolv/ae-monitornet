@@ -91,7 +91,7 @@ public class ThroughputTerminalPart extends AbstractDisplayPart implements ITerm
         return TerminalSettings.routineTicks(routineOrdinal);
     }
 
-    /** Routine ordinal -> rate unit suffix (t / s / m / 10m). */
+    /** Routine ordinal -> rate unit suffix (t / s / m). */
     public static String routineUnit(int routineOrdinal) {
         return TerminalSettings.routineUnit(routineOrdinal);
     }

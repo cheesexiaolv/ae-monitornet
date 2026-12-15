@@ -80,19 +80,6 @@ public final class ClientHighlights {
         expireGameTime = now + Math.max(1, ticks);
     }
 
-    /** 立刻清掉高亮（留给以后"取消定位"用；正常到期会自动失效）。 */
-    public static void clear() {
-        pos = null;
-        dimension = null;
-        expireGameTime = 0L;
-    }
-
-    /** 当前是否有一个还没过期的高亮。 */
-    public static boolean isActive() {
-        var level = Minecraft.getInstance().level;
-        return pos != null && level != null && level.getGameTime() < expireGameTime;
-    }
-
     /**
      * 解析服务端发来的维度 id。
      *

@@ -1,6 +1,5 @@
 package com.cheesexiaolv.monitornet.Parts;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -98,11 +97,6 @@ public final class MonitorRefs {
         return null;
     }
 
-    /** Whether this part belongs to the counterpart mod (for menu enumeration, no wrapping). */
-    public static boolean isAaeMonitor(Object part) {
-        return isProviderPart(part);
-    }
-
     /** Whether {@code machineClass} is a (our or counterpart) throughput monitor. */
     public static boolean isMonitorClass(Class<?> machineClass) {
         if (ThroughputMonitorPart.class.isAssignableFrom(machineClass)) {
@@ -146,10 +140,5 @@ public final class MonitorRefs {
             }
         }
         return providerPartClasses == null ? Collections.emptyList() : providerPartClasses;
-    }
-
-    /** Debug helper: all resolved counterpart part classes. */
-    static List<Class<?>> resolvedProviderClasses() {
-        return new ArrayList<>(providerPartClasses());
     }
 }

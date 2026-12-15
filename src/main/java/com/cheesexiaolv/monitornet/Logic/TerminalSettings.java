@@ -11,7 +11,7 @@ package com.cheesexiaolv.monitornet.Logic;
  * @param window         chart time window
  * @param metric         displayed quantity (storage / flow / acceleration)
  * @param largeUnit      use large units (fluid B instead of mB)
- * @param routineOrdinal rate routine (0=t 1=s 2=m 3=10m)
+ * @param routineOrdinal rate routine (0=t 1=s 2=m)
  */
 public record TerminalSettings(ThroughputHistory.Window window, ThroughputHistory.Metric metric,
         boolean largeUnit, int routineOrdinal) {

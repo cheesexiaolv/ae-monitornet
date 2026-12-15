@@ -67,13 +67,6 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
      * 画过一次；底部块若仍从 v88 起贴，这一行会被画两次 → 列表与背包之间多一条 2px 白边。
      */
     private static final int FOOTER_H = 96;
-    /**
-     * 底部按钮条高度：<b>已经是 0</b>。
-     *
-     * <p>「窗口」按钮与全局速率单位按钮都挪走了（开窗入口只留"双击列表行"，全局速率单位挪到头部第二行），
-     * 底部条不复存在，腾出的高度全部给列表。
-     */
-    private static final int STRIP_H = 0;
     private static final int ROW_H = 18;
 
     /** 贴图里头部块的 y。 */
@@ -127,10 +120,8 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
 
     private Scrollbar scrollbar;
 
-    /** 左侧工具栏里的「全局速率单位」按钮（显示当前档位 t/s/m/10m）。 */
+    /** 左侧工具栏里的「全局速率单位」按钮（显示当前档位 t/s/m）。 */
     private RoutineToolbarButton routineButton;
-
-    /** 浮动子窗口（后可拖动的图表窗口）。 */
 
     /**
      * 浮动子窗口（Mek 那种可拖动小窗）。
@@ -138,9 +129,6 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
      * <p><b>列表顺序即层序</b>：末尾在最上层；点击置顶 = 先 remove 再 add。
      */
     private final List<TerminalWindow> windows = new ArrayList<>();
-
-    /** 面板总高（init 时定，窗口拖动 clamp 用）。 */
-    private int panelHeight = HEADER_H + FOOTER_H;
 
     /** 双击列表行的判定：上次点的是哪一行 / 什么时候点的。 */
     private int lastClickRow = -1;
@@ -194,8 +182,7 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
     protected void init() {
         // imageHeight 必须先于 super.init() 定好（vanilla 用它算 topPos）
         this.visibleRows = computeVisibleRows();
-        this.imageHeight = HEADER_H + this.visibleRows * ROW_H + STRIP_H + FOOTER_H;
-        this.panelHeight = this.imageHeight;
+        this.imageHeight = HEADER_H + this.visibleRows * ROW_H + FOOTER_H;
 
         super.init();
 
@@ -213,8 +200,7 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
 
     /** 终端尺寸档位 → 可见行数（短/中/长，公式同 AE2 的 TerminalStyle.getRows）。 */
     private int computeVisibleRows() {
-        // STRIP_H 现在恒为 0（底部条已删）——保留这一项只是为了让"底部条如果回来"时行数能自动跟着变
-        int available = this.height - HEADER_H - FOOTER_H - STRIP_H - 20;
+        int available = this.height - HEADER_H - FOOTER_H - 20;
         int maxRows = Math.max(1, available / ROW_H);
         int rows = currentStyle().getRows(maxRows);
         return Math.max(1, Math.min(rows, maxRows));
@@ -270,7 +256,7 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
             blit(guiGraphics, offsetX, offsetY + y, 0, srcY, GUI_WIDTH, ROW_H);
         }
 
-        int bottom = HEADER_H + listHeight() + STRIP_H;
+        int bottom = HEADER_H + listHeight();
         blit(guiGraphics, offsetX, offsetY + bottom, 0, TEX_FOOTER_Y, GUI_WIDTH, FOOTER_H);
     }
 
@@ -362,7 +348,7 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
     /**
      * 「全局速率单位」按钮的悬停提示：<b>拆成两行</b>。
      *
-     * <p>原来是一整句（"全局速率单位：t / s / m / 10m（一次改所有行）"），一行太宽，
+     * <p>原来是一整句（"全局速率单位：t / s / m（一次改所有行）"），一行太宽，
      * 鼠标靠右时整条提示会被屏幕右边界切掉；拆行后宽度只由最长那一行决定。
      */
     private static List<Component> routineGlobalTooltipLines() {
@@ -407,8 +393,6 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
         this.drawTooltip(guiGraphics, absX - this.leftPos, absY - this.topPos, lines);
     }
 
-    /** 按列表顺序逐个画浮动子窗口（末尾在最上层），顺带画按钮的悬停提示。 */
-
     /**
      * 列表行：<b>每一行可见行位都画分隔线</b>（空行也算一行，列表底部才不空落落），
      * 但只有真有数据的行才画选中/悬停底色与图标文字。
@@ -451,19 +435,9 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
         // 否则"行 tooltip"会和子窗口里的内容叠在同一片区域，两处文字互相压。
         // 这种情况下由子窗口自己的 hintAt(...)（按钮悬停提示）接管。
         // 位置同样走 drawClampedTooltip（行 tooltip 有 4~6 行，最容易往屏幕外跑）。
-        if (tooltip != null && !isMouseOverAnyWindow(mx, my)) {
+        if (tooltip != null && windowAt(mx, my) == null) {
             drawClampedTooltip(guiGraphics, mouseX, mouseY, tooltip);
         }
-    }
-
-    /**
-     * 鼠标是否落在任一已打开的浮动子窗口上（取最上层那个；正在拖动的窗口当然也算）。
-     *
-     * @param mx 面板相对鼠标 x
-     * @param my 面板相对鼠标 y
-     */
-    private boolean isMouseOverAnyWindow(double mx, double my) {
-        return windowAt(mx, my) != null;
     }
 
     /** 一行里的图标 / 存量 / 速率。 */
@@ -568,7 +542,7 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
 
     private static String signedCompact(double value) {
         double abs = Math.abs(value);
-        String text = abs >= 10 ? ThroughputChart.format((float) abs) : String.format(Locale.ENGLISH, "%.2f", abs);
+        String text = abs >= 10 ? ChartMath.format((float) abs) : String.format(Locale.ENGLISH, "%.2f", abs);
         String sign = value > 0 ? "+" : value < 0 ? "-" : "";
         return sign + text;
     }
@@ -850,11 +824,6 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
             this.lastRowCount = this.menu.rowCount;
             updateScrollbar();
         }
-
-        // 状态提示文字已按用户要求删除（"网络中无可用存储监控器"不再显示）。
-        var rows = this.menu.getRows();
-
-        // 全局速率单位按钮已经挪到右侧竖排按钮里（SIDE_BTN_ROUTINE），这里不再更新旧的 widget。
 
         // 有窗口开着就按服务端下发的间隔（配置项「图线绘制频率」换算而来）索要一次曲线：
         // 服务端那份是完整的采样历史，随开随新；间隔默认 = 2 × 采样间隔

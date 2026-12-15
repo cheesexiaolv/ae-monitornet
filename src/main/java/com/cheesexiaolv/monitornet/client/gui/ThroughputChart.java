@@ -289,16 +289,6 @@ public final class ThroughputChart {
         poseStack.popPose();
     }
 
-    /** 紧凑数值（单值）：1.2G / 45M / 7.8K / 123。实现见 {@link ChartMath#format(float)}。 */
-    public static String format(float value) {
-        return ChartMath.format(value);
-    }
-
-    /** 把秒数写成 45s / 10m / 1h。实现见 {@link ChartMath#formatDuration(long)}。 */
-    public static String formatDuration(long seconds) {
-        return ChartMath.formatDuration(seconds);
-    }
-
     private static int valueToY(float value, float min, float span, int y, int h) {
         float t = (value - min) / span;
         int py = y + h - 1 - Math.round(t * (h - 1));

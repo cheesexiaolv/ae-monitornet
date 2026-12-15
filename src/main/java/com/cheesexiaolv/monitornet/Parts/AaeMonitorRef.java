@@ -29,11 +29,11 @@ import appeng.parts.reporting.AbstractMonitorPart;
  *
  * <p>Only three things need reflection (AdvancedAE exposes no API): its
  * {@code protected double lastReportedValue}, its {@code private WorkRoutine workRoutine} (ordinal
- * used as the routine number), and its {@code onPartActivate(...)} (to cycle the routine from our
+ * used as the routine number), and its {@code onUseItemOn(...)} (to cycle the routine from our
  * configurator). All three are wrapped in try/catch: if AdvancedAE changes, the worst case is "that
  * part cannot be read/cycled" — never a crash.
  *
- * <p>1.21.1 port: unchanged (pure reflection + AE2 base-class calls).
+ * <p>1.21.1 port: interaction method updated from {@code onPartActivate} to {@code onUseItemOn}.
  */
 final class AaeMonitorRef implements IMonitorRef {
 

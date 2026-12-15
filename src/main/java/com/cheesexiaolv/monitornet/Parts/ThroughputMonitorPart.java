@@ -47,7 +47,7 @@ import java.util.Locale;
  * base class (configure the displayed key / lock / amount monitoring), samples the stored amount on
  * the grid, computes an average rate over a sliding window, and renders icon + amount + rate text on
  * the part face. The rate routine can be cycled with the throughput monitor configurator
- * (per tick / second / minute / 10 minutes).
+ * (per tick / second / minute).
  *
  * <p>Models reuse AE2's storage monitor model and status lights unchanged -- AE2's
  * {@code part/display_base} plus {@code part/storage_monitor_off|_on} plus
@@ -340,7 +340,7 @@ public class ThroughputMonitorPart extends AbstractMonitorPart implements IGridT
         getMainNode().ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
     }
 
-    /** Ordinal of the current routine (0=tick 1=second 2=minute 3=10min). */
+    /** Ordinal of the current routine (0=tick 1=second 2=minute). */
     public int getRoutineOrdinal() {
         return this.workRoutine.ordinal();
     }
