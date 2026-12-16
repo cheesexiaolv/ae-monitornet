@@ -52,9 +52,9 @@ import appeng.util.Platform;
  *   <li>按网络中的 {@code IStorageProvider} 节点枚举存储单元，分配稳定 {@code unitId} 并按需同步内容；</li>
  *   <li><b>取物</b>：直接针对被点击的存储单元已挂载 {@link MEStorage} 执行 {@link StorageHelper#poweredExtraction}
  *       （扣网络电、守该单元读写权限，点哪个单元就从哪个单元扣减）；</li>
- *   <li><b>存物 / Shift 快捷存入</b>：走全网 {@code IStorageService#getInventory()} 执行
- *       {@link StorageHelper#poweredInsert}，完整遵守全网优先级与元件分区过滤；</li>
- *   <li>支持手持桶/流体罐装取流体或向网络倾倒流体（复用 {@link AEBaseMenu#handleFillingHeldItem} /
+ *   <li><b>存物 / Shift 快捷存入</b>：仅允许定向存入已展开的目标存储单元，调用该单元的
+ *       {@link StorageHelper#poweredInsert}；目标单元存满或拒收时直接不存入，绝不自动转移至其他单元；</li>
+ *   <li>支持手持桶/流体罐装取流体或向目标单元倾倒流体（复用 {@link AEBaseMenu#handleFillingHeldItem} /
  *       {@link AEBaseMenu#handleEmptyHeldItem}）。</li>
  * </ul>
  */
@@ -163,7 +163,7 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
     }
 
     // ------------------------------------------------------------------
-    // 玩家背包 Shift+点击快捷存入网络
+    // 玩家背包 Shift+点击快捷存入（仅当恰好只有一个存储单元展开时定向存入该单元）
     // ------------------------------------------------------------------
 
     @Override
@@ -172,13 +172,17 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
         if (grid == null || input.isEmpty()) {
             return super.transferStackToMenu(input);
         }
+        var targetUnit = findSoleExpandedUnit();
+        if (targetUnit == null) {
+            return 0;
+        }
         AEItemKey key = AEItemKey.of(input);
         if (key == null) {
             return 0;
         }
         IEnergyService energy = grid.getEnergyService();
-        MEStorage networkStorage = grid.getStorageService().getInventory();
-        long inserted = StorageHelper.poweredInsert(energy, networkStorage, key, input.getCount(), getActionSource());
+        long inserted = StorageHelper.poweredInsert(
+                energy, targetUnit.storage(), key, input.getCount(), getActionSource());
         if (inserted > 0L) {
             this.dirtyImmediate = true;
         }
@@ -232,7 +236,6 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
         IEnergyService energy = grid.getEnergyService();
         MEStorage networkStorage = grid.getStorageService().getInventory();
         var targetUnit = this.activeUnits.get(unitId);
-        MEStorage unitStorage = targetUnit != null ? targetUnit.storage() : networkStorage;
         AEKey clickedKey = packet.key();
 
         switch (action) {
@@ -243,50 +246,65 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
                 }
             }
             case StorageUnitActionPacket.ACTION_EMPTY_CONTAINER -> {
-                handleEmptyHeldItem(
-                        (what, amount, mode) -> StorageHelper.poweredInsert(
-                                energy, networkStorage, what, amount, getActionSource(), mode),
-                        false);
+                var insertTarget = resolveInsertTarget(unitId);
+                if (insertTarget != null) {
+                    handleEmptyHeldItem(
+                            (what, amount, mode) -> StorageHelper.poweredInsert(
+                                    energy, insertTarget.storage(), what, amount, getActionSource(), mode),
+                            false);
+                }
             }
             case StorageUnitActionPacket.ACTION_EMPTY_CONTAINER_ALL -> {
-                handleEmptyHeldItem(
-                        (what, amount, mode) -> StorageHelper.poweredInsert(
-                                energy, networkStorage, what, amount, getActionSource(), mode),
-                        true);
+                var insertTarget = resolveInsertTarget(unitId);
+                if (insertTarget != null) {
+                    handleEmptyHeldItem(
+                            (what, amount, mode) -> StorageHelper.poweredInsert(
+                                    energy, insertTarget.storage(), what, amount, getActionSource(), mode),
+                            true);
+                }
             }
             case StorageUnitActionPacket.ACTION_FILL_CONTAINER,
                  StorageUnitActionPacket.ACTION_FILL_CONTAINER_ALL -> {
-                if (clickedKey != null) {
+                if (clickedKey != null && targetUnit != null) {
                     boolean fillAll = action == StorageUnitActionPacket.ACTION_FILL_CONTAINER_ALL;
-                    tryFillContainerFromUnit(player, energy, networkStorage, unitStorage, clickedKey, fillAll);
+                    tryFillContainerFromUnit(player, energy, networkStorage, targetUnit.storage(), clickedKey, fillAll);
                 }
             }
             case StorageUnitActionPacket.ACTION_INSERT_SINGLE -> {
-                depositCarriedToNetwork(energy, networkStorage, true);
+                var insertTarget = resolveInsertTarget(unitId);
+                if (insertTarget != null) {
+                    depositCarriedToUnit(energy, insertTarget.storage(), true);
+                }
             }
             case StorageUnitActionPacket.ACTION_LEFT_CLICK -> {
                 if (!getCarried().isEmpty()) {
-                    depositCarriedToNetwork(energy, networkStorage, false);
-                } else if (clickedKey instanceof AEItemKey itemKey) {
+                    var insertTarget = resolveInsertTarget(unitId);
+                    if (insertTarget != null) {
+                        depositCarriedToUnit(energy, insertTarget.storage(), false);
+                    }
+                } else if (targetUnit != null && clickedKey instanceof AEItemKey itemKey) {
                     long extracted = StorageHelper.poweredExtraction(
-                            energy, unitStorage, itemKey, itemKey.getMaxStackSize(), getActionSource());
+                            energy, targetUnit.storage(), itemKey, itemKey.getMaxStackSize(), getActionSource());
                     if (extracted > 0L) {
                         setCarried(itemKey.toStack((int) extracted));
                     }
-                } else if (clickedKey != null) {
-                    tryFillContainerFromUnit(player, energy, networkStorage, unitStorage, clickedKey, false);
+                } else if (targetUnit != null && clickedKey != null) {
+                    tryFillContainerFromUnit(player, energy, networkStorage, targetUnit.storage(), clickedKey, false);
                 }
             }
             case StorageUnitActionPacket.ACTION_RIGHT_CLICK -> {
                 if (!getCarried().isEmpty()) {
-                    depositCarriedToNetwork(energy, networkStorage, true);
-                } else if (clickedKey instanceof AEItemKey itemKey) {
-                    long available = unitStorage.extract(
+                    var insertTarget = resolveInsertTarget(unitId);
+                    if (insertTarget != null) {
+                        depositCarriedToUnit(energy, insertTarget.storage(), true);
+                    }
+                } else if (targetUnit != null && clickedKey instanceof AEItemKey itemKey) {
+                    long available = targetUnit.storage().extract(
                             itemKey, itemKey.getMaxStackSize(), Actionable.SIMULATE, getActionSource());
                     if (available > 0L) {
                         long half = (available + 1L) >> 1;
                         long extracted = StorageHelper.poweredExtraction(
-                                energy, unitStorage, itemKey, half, getActionSource());
+                                energy, targetUnit.storage(), itemKey, half, getActionSource());
                         if (extracted > 0L) {
                             setCarried(itemKey.toStack((int) extracted));
                         }
@@ -294,14 +312,14 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
                 }
             }
             case StorageUnitActionPacket.ACTION_PICKUP_SINGLE -> {
-                if (clickedKey instanceof AEItemKey itemKey) {
+                if (targetUnit != null && clickedKey instanceof AEItemKey itemKey) {
                     ItemStack carried = getCarried();
                     if (!carried.isEmpty()
                             && (carried.getCount() >= carried.getMaxStackSize() || !itemKey.matches(carried))) {
                         return;
                     }
                     long extracted = StorageHelper.poweredExtraction(
-                            energy, unitStorage, itemKey, 1L, getActionSource());
+                            energy, targetUnit.storage(), itemKey, 1L, getActionSource());
                     if (extracted > 0L) {
                         if (carried.isEmpty()) {
                             setCarried(itemKey.toStack(1));
@@ -312,10 +330,10 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
                 }
             }
             case StorageUnitActionPacket.ACTION_SHIFT_LEFT -> {
-                if (clickedKey instanceof AEItemKey itemKey) {
-                    moveOneStackToPlayer(energy, unitStorage, itemKey);
-                } else if (clickedKey != null) {
-                    tryFillContainerFromUnit(player, energy, networkStorage, unitStorage, clickedKey, true);
+                if (targetUnit != null && clickedKey instanceof AEItemKey itemKey) {
+                    moveOneStackToPlayer(energy, targetUnit.storage(), itemKey);
+                } else if (targetUnit != null && clickedKey != null) {
+                    tryFillContainerFromUnit(player, energy, networkStorage, targetUnit.storage(), clickedKey, true);
                 }
             }
             default -> {
@@ -326,14 +344,43 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
         broadcastChanges();
     }
 
-    private void depositCarriedToNetwork(IEnergyService energy, MEStorage networkStorage, boolean singleItem) {
+    @Nullable
+    private StorageUnitScanner.DiscoveredUnit resolveInsertTarget(int requestedUnitId) {
+        if (requestedUnitId <= 0) {
+            return null;
+        }
+        var unit = this.activeUnits.get(requestedUnitId);
+        if (unit == null) {
+            return null;
+        }
+        if (!this.searchActive && this.collapsedIds.contains(requestedUnitId)) {
+            return null;
+        }
+        return unit;
+    }
+
+    @Nullable
+    private StorageUnitScanner.DiscoveredUnit findSoleExpandedUnit() {
+        StorageUnitScanner.DiscoveredUnit sole = null;
+        for (var entry : this.activeUnits.entrySet()) {
+            if (!this.collapsedIds.contains(entry.getKey())) {
+                if (sole != null) {
+                    return null;
+                }
+                sole = entry.getValue();
+            }
+        }
+        return sole;
+    }
+
+    private void depositCarriedToUnit(IEnergyService energy, MEStorage unitStorage, boolean singleItem) {
         ItemStack held = getCarried();
         AEItemKey what = AEItemKey.of(held);
         if (what == null) {
             return;
         }
         int amount = singleItem ? 1 : held.getCount();
-        long inserted = StorageHelper.poweredInsert(energy, networkStorage, what, amount, getActionSource());
+        long inserted = StorageHelper.poweredInsert(energy, unitStorage, what, amount, getActionSource());
         if (inserted > 0L) {
             setCarried(Platform.getInsertionRemainder(held, inserted));
         }

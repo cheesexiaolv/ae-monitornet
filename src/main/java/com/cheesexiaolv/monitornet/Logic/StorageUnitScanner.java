@@ -268,7 +268,7 @@ public final class StorageUnitScanner {
         }
     }
 
-    /** 面向单个存储单元的复合只读/定向取物包装（插入走全网 {@code NetworkStorage} 以遵守全网分区与优先级）。 */
+    /** 面向单个存储单元的复合存储包装（定向取物与定向存入均仅作用于该单元挂载的存储，不溢出至其他单元）。 */
     private static final class UnitCompositeStorage implements MEStorage {
         private final List<MEStorage> delegates;
         private final Component description;

@@ -1,0 +1,8 @@
+{
+  "parent": "ae2:part/pattern_access_terminal_off",
+  "textures": {
+    "lightsMedium": "ae_monitornet:part/storage_unit_terminal_front_medium",
+    "lightsBright": "ae_monitornet:part/storage_unit_terminal_front_bright",
+    "lightsDark": "ae_monitornet:part/storage_unit_terminal_front_dark"
+  }
+}

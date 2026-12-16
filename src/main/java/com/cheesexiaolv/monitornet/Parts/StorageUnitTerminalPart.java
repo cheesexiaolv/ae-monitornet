@@ -1,5 +1,6 @@
 package com.cheesexiaolv.monitornet.Parts;
 
+import com.cheesexiaolv.monitornet.AeMonitorNet;
 import com.cheesexiaolv.monitornet.Logic.TerminalSettingsNbt;
 import com.cheesexiaolv.monitornet.menu.StorageUnitTerminalMenu;
 
@@ -13,7 +14,6 @@ import net.minecraft.world.phys.Vec3;
 
 import appeng.api.parts.IPartItem;
 import appeng.api.parts.IPartModel;
-import appeng.core.AppEng;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocators;
 import appeng.parts.PartModel;
@@ -30,8 +30,10 @@ public class StorageUnitTerminalPart extends AbstractDisplayPart {
     private static final String KEY_STYLE = "ae_monitornetStyle";
     private static final String KEY_SORT = "ae_monitornetSort";
 
-    public static final ResourceLocation MODEL_OFF = AppEng.makeId("part/pattern_access_terminal_off");
-    public static final ResourceLocation MODEL_ON = AppEng.makeId("part/pattern_access_terminal_on");
+    public static final ResourceLocation MODEL_OFF =
+            ResourceLocation.fromNamespaceAndPath(AeMonitorNet.MODID, "part/storage_unit_terminal_off");
+    public static final ResourceLocation MODEL_ON =
+            ResourceLocation.fromNamespaceAndPath(AeMonitorNet.MODID, "part/storage_unit_terminal_on");
 
     public static final IPartModel MODELS_OFF = new PartModel(MODEL_BASE, MODEL_OFF, MODEL_STATUS_OFF);
     public static final IPartModel MODELS_ON = new PartModel(MODEL_BASE, MODEL_ON, MODEL_STATUS_ON);

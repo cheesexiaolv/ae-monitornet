@@ -1,6 +1,7 @@
 package com.cheesexiaolv.monitornet;
 
 import com.cheesexiaolv.monitornet.Init.ModItems;
+import com.cheesexiaolv.monitornet.Parts.StorageUnitTerminalPart;
 import com.cheesexiaolv.monitornet.Parts.ThroughputTerminalPart;
 import com.cheesexiaolv.monitornet.xmod.ae2wtlib.AE2WtLibPlugin;
 
@@ -97,8 +98,12 @@ public class AeMonitorNet {
         // `PartModels#registerModels` 只是往一个静态 Set 里塞 ResourceLocation，构造期调用安全
         // （不碰注册表、不需要客户端类）；`MODEL_OFF/ON` 是普通 ResourceLocation。
         try {
-            PartModels.registerModels(ThroughputTerminalPart.MODEL_OFF, ThroughputTerminalPart.MODEL_ON);
-            LOGGER.info("Registered 2 custom part models with AE2 (terminal_off/terminal_on)");
+            PartModels.registerModels(
+                    ThroughputTerminalPart.MODEL_OFF,
+                    ThroughputTerminalPart.MODEL_ON,
+                    StorageUnitTerminalPart.MODEL_OFF,
+                    StorageUnitTerminalPart.MODEL_ON);
+            LOGGER.info("Registered 4 custom part models with AE2 (terminal + storage_unit_terminal off/on)");
         } catch (IllegalStateException e) {
             // 只有"别的 mod 在构造期之前就把模型列表冻结了"才会走到这里；部件仍然能用，
             // 只是终端部件表面会退回默认模型，所以只记一条明确的警告、不让整个 mod 加载失败。

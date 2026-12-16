@@ -11,6 +11,7 @@ import java.util.Set;
 
 import javax.annotation.Nullable;
 
+import com.cheesexiaolv.monitornet.AeMonitorNet;
 import com.cheesexiaolv.monitornet.menu.StorageUnitTerminalMenu;
 import com.cheesexiaolv.monitornet.network.MonitorNetNetwork;
 import com.cheesexiaolv.monitornet.network.StorageUnitActionPacket;
@@ -45,24 +46,25 @@ import appeng.client.gui.widgets.IconButton;
 import appeng.client.gui.widgets.Scrollbar;
 import appeng.client.gui.widgets.SettingToggleButton;
 import appeng.core.AEConfig;
-import appeng.core.AppEng;
 import appeng.core.localization.ButtonToolTips;
 import appeng.core.localization.GuiText;
 import appeng.core.localization.Tooltips;
 
 /**
- * ME 存储单元终端客户端界面（复用 AE2 样板管理终端贴图 {@code patternaccessterminal.png}）。
+ * ME 存储单元终端客户端界面（私有化面板贴图 {@code ae_monitornet:textures/gui/storage_unit_terminal.png}）。
  *
  * <ul>
  *   <li>分组标题行：折叠/展开箭头、单元图标、名称、槽位占用状态条（或种类数）、世界定位按钮；</li>
- *   <li>物品格行：每行最多 9 格，支持与原版 ME 终端一致的存取、Shift 快捷存取、滚轮单取/单存、
- *       中键创造克隆及流体容器装卸；</li>
+ *   <li>物品格行：展开的存储单元每行固定显示完整 9 格（空单元也保留 1 行 9 空格，未占满行空着即可）；</li>
+ *   <li>定向存入：仅已展开的存储单元可存入——仅展开 1 栏时终端任意位置可存入该栏；展开多栏时光标须移至对应区域，
+ *       且存满时不自动转移至其他单元；</li>
  *   <li>左侧工具栏：终端尺寸（短/中/长/满）、组内排序（数量/名称/模组）、全部折叠/展开。</li>
  * </ul>
  */
 public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalMenu> {
 
-    private static final ResourceLocation TEXTURE = AppEng.makeId("textures/guis/patternaccessterminal.png");
+    private static final ResourceLocation TEXTURE =
+            ResourceLocation.fromNamespaceAndPath(AeMonitorNet.MODID, "textures/gui/storage_unit_terminal.png");
     private static final int TEX_SIZE = 256;
 
     // ---- 与 AE2 PatternAccessTermScreen 一致的面板切块几何 ----
@@ -120,6 +122,8 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
     private int lastRevision = -1;
     private int lastSyncedSort = -1;
     private boolean lastSearchActive;
+    private int expandedUnitCount;
+    private int soleExpandedUnitId;
 
     public StorageUnitTerminalScreen(StorageUnitTerminalMenu menu, Inventory playerInventory, Component title,
             ScreenStyle style) {
@@ -225,6 +229,8 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
 
     private void rebuildRows() {
         this.rows.clear();
+        this.expandedUnitCount = 0;
+        this.soleExpandedUnitId = 0;
         List<StorageUnitSnapshot.Unit> units = this.menu.getClientUnits();
         if (units.isEmpty()) {
             resetScrollbar();
@@ -240,8 +246,8 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
         for (StorageUnitSnapshot.Unit unit : units) {
             List<StorageUnitSnapshot.Entry> filtered;
             if (!searching) {
-                if (unit.collapsed() || unit.entries().isEmpty()) {
-                    this.rows.add(new HeaderRow(unit, unit.totalTypes(), unit.collapsed()));
+                if (unit.collapsed()) {
+                    this.rows.add(new HeaderRow(unit, unit.totalTypes(), true));
                     continue;
                 }
                 filtered = new ArrayList<>(unit.entries());
@@ -267,11 +273,19 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
             int displayTypes = searching ? filtered.size() : unit.totalTypes();
             this.rows.add(new HeaderRow(unit, displayTypes, collapsed));
 
-            if (!collapsed && !filtered.isEmpty()) {
-                filtered.sort(comparator);
-                for (int offset = 0; offset < filtered.size(); offset += COLUMNS) {
-                    int count = Math.min(COLUMNS, filtered.size() - offset);
-                    this.rows.add(new SlotsRow(unit.unitId(), filtered, offset, count));
+            if (!collapsed) {
+                this.expandedUnitCount++;
+                this.soleExpandedUnitId = this.expandedUnitCount == 1 ? unit.unitId() : 0;
+
+                if (filtered.isEmpty()) {
+                    // 空存储单元展开时仍显示一整行 9 个空格子，方便直接存入物品
+                    this.rows.add(new SlotsRow(unit.unitId(), List.of(), 0, 0));
+                } else {
+                    filtered.sort(comparator);
+                    for (int offset = 0; offset < filtered.size(); offset += COLUMNS) {
+                        int count = Math.min(COLUMNS, filtered.size() - offset);
+                        this.rows.add(new SlotsRow(unit.unitId(), filtered, offset, count));
+                    }
                 }
             }
         }
@@ -379,9 +393,10 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
             guiGraphics.blit(TEXTURE, offsetX, currentY, 0, textV, GUI_WIDTH, ROW_H, TEX_SIZE, TEX_SIZE);
 
             int rowIndex = scrollLevel + i;
-            if (rowIndex < this.rows.size() && this.rows.get(rowIndex) instanceof SlotsRow slotsRow) {
+            if (rowIndex < this.rows.size() && this.rows.get(rowIndex) instanceof SlotsRow) {
                 int invV = first ? V_INV_TOP : (last ? V_INV_BOT : V_INV_MID);
-                int invW = SLOT_LEFT + ROW_H * slotsRow.count() - 1;
+                // 未占满的行仍绘制完整 9 格，多余槽位保持空白
+                int invW = SLOT_LEFT + ROW_H * COLUMNS - 1;
                 guiGraphics.blit(TEXTURE, offsetX, currentY, 0, invV, invW, ROW_H, TEX_SIZE, TEX_SIZE);
             }
             currentY += ROW_H;
@@ -509,16 +524,20 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
             AmountFormat slotFormat, boolean useLargeFonts) {
         int sy = (visualRow + 1) * ROW_H;
         Minecraft mc = Minecraft.getInstance();
-        for (int col = 0; col < slotsRow.count(); col++) {
-            StorageUnitSnapshot.Entry entry = slotsRow.entries().get(slotsRow.offset() + col);
+        boolean holdingItem = !this.menu.getCarried().isEmpty();
+        for (int col = 0; col < COLUMNS; col++) {
             int sx = SLOT_LEFT + col * ROW_H;
-            if (AEKeyRendering.get(entry.key().getType()) != null) {
-                AEKeyRendering.drawInGui(mc, guiGraphics, sx, sy, entry.key());
+            if (col < slotsRow.count()) {
+                StorageUnitSnapshot.Entry entry = slotsRow.entries().get(slotsRow.offset() + col);
+                if (AEKeyRendering.get(entry.key().getType()) != null) {
+                    AEKeyRendering.drawInGui(mc, guiGraphics, sx, sy, entry.key());
+                }
+                String amtText = entry.key().formatAmount(entry.amount(), slotFormat);
+                StackSizeRenderer.renderSizeLabel(guiGraphics, this.font, sx, sy, amtText, useLargeFonts);
             }
-            String amtText = entry.key().formatAmount(entry.amount(), slotFormat);
-            StackSizeRenderer.renderSizeLabel(guiGraphics, this.font, sx, sy, amtText, useLargeFonts);
 
-            if (mx >= sx && mx < sx + 16 && my >= sy && my < sy + 16) {
+            if ((col < slotsRow.count() || holdingItem)
+                    && mx >= sx && mx < sx + 16 && my >= sy && my < sy + 16) {
                 guiGraphics.pose().pushPose();
                 guiGraphics.pose().translate(0.0F, 0.0F, 210.0F);
                 guiGraphics.fill(sx, sy, sx + 16, sy + 16, COL_SLOT_HOVER);
@@ -537,16 +556,18 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
             int mx = x - this.leftPos;
             int my = y - this.topPos;
             if (isInsideList(mx, my)) {
+                Row row = rowAt(my);
                 ItemStack carried = this.menu.getCarried();
                 if (!carried.isEmpty()) {
-                    EmptyingAction emptyingAction = ContainerItemStrategies.getEmptyingAction(carried);
-                    if (emptyingAction != null) {
-                        this.drawTooltip(guiGraphics, x, y,
-                                Tooltips.getEmptyingTooltip(ButtonToolTips.StoreAction, carried, emptyingAction));
-                        return;
+                    if (resolveInsertUnitId(row) > 0) {
+                        EmptyingAction emptyingAction = ContainerItemStrategies.getEmptyingAction(carried);
+                        if (emptyingAction != null) {
+                            this.drawTooltip(guiGraphics, x, y,
+                                    Tooltips.getEmptyingTooltip(ButtonToolTips.StoreAction, carried, emptyingAction));
+                            return;
+                        }
                     }
                 } else {
-                    Row row = rowAt(my);
                     if (row instanceof HeaderRow header) {
                         renderHeaderTooltip(guiGraphics, header, mx, x, y);
                         return;
@@ -622,12 +643,22 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
         int my = (int) mouseY - this.topPos;
         if (isInsideList(mx, my)) {
             Row row = rowAt(my);
+            ItemStack carried = this.menu.getCarried();
+
             if (row instanceof HeaderRow header) {
+                StorageUnitSnapshot.Unit unit = header.unit();
+                // 定位图钉按钮在空手/持物时都优先响应左键
+                if (button == 0 && unit.hasPos() && mx >= LOCATE_BTN_LEFT && mx < LOCATE_BTN_RIGHT) {
+                    sendUnitAction(unit.unitId(), StorageUnitActionPacket.ACTION_LOCATE, null);
+                    return true;
+                }
+                // 光标持物时按定向存入规则尝试存入（仅 1 栏展开时任意位置可存，多栏时须点在已展开单元上）
+                if (!carried.isEmpty() && (button == 0 || button == 1)) {
+                    handleGridClick(row, 0, null, button);
+                    return true;
+                }
                 if (button == 0) {
-                    StorageUnitSnapshot.Unit unit = header.unit();
-                    if (unit.hasPos() && mx >= LOCATE_BTN_LEFT && mx < LOCATE_BTN_RIGHT) {
-                        sendUnitAction(unit.unitId(), StorageUnitActionPacket.ACTION_LOCATE, null);
-                    } else if (!this.searchField.getValue().isBlank()) {
+                    if (!this.searchField.getValue().isBlank()) {
                         if (!this.searchCollapsedIds.remove(unit.unitId())) {
                             this.searchCollapsedIds.add(unit.unitId());
                         }
@@ -635,12 +666,6 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
                     } else {
                         sendUnitAction(unit.unitId(), StorageUnitActionPacket.ACTION_TOGGLE_COLLAPSE, null);
                     }
-                    return true;
-                }
-                // 右键点标题行时若光标持物则顺手存入网络
-                if (button == 1 && !this.menu.getCarried().isEmpty()) {
-                    handleGridClick(0, null, button);
-                    return true;
                 }
                 return true;
             }
@@ -654,14 +679,38 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
                     clickedKey = entry.key();
                 }
             }
-            handleGridClick(unitId, clickedKey, button);
+            handleGridClick(row, unitId, clickedKey, button);
             return true;
         }
 
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
-    private void handleGridClick(int unitId, @Nullable AEKey clickedKey, int button) {
+    /**
+     * 解析当前光标位置对应的定向存入目标单元 ID：
+     * <ul>
+     *   <li>0 个展开单元 → 0（不允许存入）；</li>
+     *   <li>恰好 1 个展开单元 → 返回该唯一展开单元（终端列表区任意位置均可存入）；</li>
+     *   <li>2 个及以上展开单元 → 仅当光标位于某个已展开单元的标题行或槽位行上时返回该单元，否则 0。</li>
+     * </ul>
+     */
+    private int resolveInsertUnitId(@Nullable Row hoveredRow) {
+        if (this.expandedUnitCount <= 0) {
+            return 0;
+        }
+        if (this.expandedUnitCount == 1) {
+            return this.soleExpandedUnitId;
+        }
+        if (hoveredRow instanceof SlotsRow slotsRow) {
+            return slotsRow.unitId();
+        }
+        if (hoveredRow instanceof HeaderRow header && !header.collapsed()) {
+            return header.unit().unitId();
+        }
+        return 0;
+    }
+
+    private void handleGridClick(@Nullable Row hoveredRow, int unitId, @Nullable AEKey clickedKey, int button) {
         boolean shift = hasShiftDown();
         ItemStack carried = this.menu.getCarried();
 
@@ -674,27 +723,31 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
             return;
         }
 
-        // 2. 右键持满流体容器点击列表区：倒空流体进网络（与 AE2 ME 终端一致）
-        if (button == 1 && !carried.isEmpty() && ContainerItemStrategies.getEmptyingAction(carried) != null) {
-            byte action = shift
-                    ? StorageUnitActionPacket.ACTION_EMPTY_CONTAINER_ALL
-                    : StorageUnitActionPacket.ACTION_EMPTY_CONTAINER;
-            sendUnitAction(0, action, null);
-            return;
-        }
-
-        // 3. 点击空白网格区：光标持物则存入网络
-        if (clickedKey == null) {
-            if (!carried.isEmpty() && (button == 0 || button == 1)) {
+        // 2. 光标持物时的存入（含右键倒空流体容器与左/右键存物品）：严格定向存入目标展开单元
+        if (!carried.isEmpty() && (button == 0 || button == 1)) {
+            int insertUnitId = resolveInsertUnitId(hoveredRow);
+            if (insertUnitId <= 0) {
+                return;
+            }
+            if (button == 1 && ContainerItemStrategies.getEmptyingAction(carried) != null) {
+                byte action = shift
+                        ? StorageUnitActionPacket.ACTION_EMPTY_CONTAINER_ALL
+                        : StorageUnitActionPacket.ACTION_EMPTY_CONTAINER;
+                sendUnitAction(insertUnitId, action, null);
+            } else {
                 byte action = button == 1
                         ? StorageUnitActionPacket.ACTION_RIGHT_CLICK
                         : StorageUnitActionPacket.ACTION_LEFT_CLICK;
-                sendUnitAction(0, action, null);
+                sendUnitAction(insertUnitId, action, null);
             }
             return;
         }
 
-        // 4. 创造中键克隆
+        if (clickedKey == null) {
+            return;
+        }
+
+        // 3. 创造中键克隆
         if (Minecraft.getInstance().options.keyPickItem.matchesMouse(button)) {
             if (getPlayer().getAbilities().instabuild) {
                 sendUnitAction(unitId, StorageUnitActionPacket.ACTION_CREATIVE_CLONE, clickedKey);
@@ -702,7 +755,7 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
             return;
         }
 
-        // 5. 常规左/右键与 Shift 组合
+        // 4. 空手取物：常规左/右键与 Shift 组合
         if (button == 0) {
             byte action = shift
                     ? StorageUnitActionPacket.ACTION_SHIFT_LEFT
@@ -723,18 +776,21 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
             int my = (int) mouseY - this.topPos;
             if (isInsideList(mx, my)) {
                 Row row = rowAt(my);
-                if (row instanceof SlotsRow slotsRow) {
+                int times = Math.max(1, (int) Math.abs(scrollY));
+                if (scrollY > 0.0 && row instanceof SlotsRow slotsRow) {
                     StorageUnitSnapshot.Entry entry = entryAt(slotsRow, mx, my);
-                    int times = Math.max(1, (int) Math.abs(scrollY));
-                    if (scrollY > 0.0 && entry != null) {
+                    if (entry != null) {
                         for (int i = 0; i < times; i++) {
                             sendUnitAction(slotsRow.unitId(), StorageUnitActionPacket.ACTION_PICKUP_SINGLE, entry.key());
                         }
                         return true;
                     }
-                    if (scrollY < 0.0 && !this.menu.getCarried().isEmpty()) {
+                }
+                if (scrollY < 0.0 && !this.menu.getCarried().isEmpty()) {
+                    int insertUnitId = resolveInsertUnitId(row);
+                    if (insertUnitId > 0) {
                         for (int i = 0; i < times; i++) {
-                            sendUnitAction(0, StorageUnitActionPacket.ACTION_INSERT_SINGLE, null);
+                            sendUnitAction(insertUnitId, StorageUnitActionPacket.ACTION_INSERT_SINGLE, null);
                         }
                         return true;
                     }
