@@ -1,12 +1,14 @@
 package com.cheesexiaolv.monitornet.client.gui;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import javax.annotation.Nullable;
@@ -20,48 +22,59 @@ import com.cheesexiaolv.monitornet.network.StorageUnitSnapshot;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
 import appeng.api.behaviors.ContainerItemStrategies;
 import appeng.api.behaviors.EmptyingAction;
 import appeng.api.client.AEKeyRendering;
+import appeng.api.config.ActionItems;
 import appeng.api.config.Settings;
+import appeng.api.config.SortDir;
 import appeng.api.config.SortOrder;
 import appeng.api.config.TerminalStyle;
+import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.AEKeyType;
+import appeng.api.stacks.AEKeyTypes;
 import appeng.api.stacks.AmountFormat;
+import appeng.api.stacks.GenericStack;
+import appeng.api.storage.AEKeyFilter;
 import appeng.client.gui.AEBaseScreen;
+import appeng.client.gui.AESubScreen;
 import appeng.client.gui.Icon;
+import appeng.client.gui.StackWithBounds;
 import appeng.client.gui.me.common.StackSizeRenderer;
 import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.widgets.AETextField;
+import appeng.client.gui.widgets.ActionButton;
 import appeng.client.gui.widgets.IconButton;
 import appeng.client.gui.widgets.Scrollbar;
 import appeng.client.gui.widgets.SettingToggleButton;
+import appeng.client.gui.widgets.ToolboxPanel;
+import appeng.client.gui.widgets.UpgradesPanel;
 import appeng.core.AEConfig;
 import appeng.core.localization.ButtonToolTips;
 import appeng.core.localization.GuiText;
 import appeng.core.localization.Tooltips;
+import appeng.integration.abstraction.ItemListMod;
+import appeng.items.storage.ViewCellItem;
+import appeng.menu.SlotSemantics;
+import appeng.util.prioritylist.IPartitionList;
 
 /**
- * ME 存储单元终端客户端界面（私有化面板贴图 {@code ae_monitornet:textures/gui/storage_unit_terminal.png}）。
- *
- * <ul>
- *   <li>分组标题行：折叠/展开箭头、单元图标、名称、槽位占用状态条（或种类数）、世界定位按钮；</li>
- *   <li>物品格行：展开的存储单元每行固定显示完整 9 格（空单元也保留 1 行 9 空格，未占满行空着即可）；</li>
- *   <li>定向存入：仅已展开的存储单元可存入——仅展开 1 栏时终端任意位置可存入该栏；展开多栏时光标须移至对应区域，
- *       且存满时不自动转移至其他单元；</li>
- *   <li>左侧工具栏：终端尺寸（短/中/长/满）、组内排序（数量/名称/模组）、全部折叠/展开。</li>
- * </ul>
+ * ME 存储单元终端（有线与无线共用）的客户端界面。
  */
-public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalMenu> {
+public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extends AEBaseScreen<C> {
 
     private static final ResourceLocation TEXTURE =
             ResourceLocation.fromNamespaceAndPath(AeMonitorNet.MODID, "textures/gui/storage_unit_terminal.png");
@@ -86,16 +99,17 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
     private static final int V_INV_BOT = 107;
     private static final int V_FOOTER = 125;
 
-    // ---- 分组标题行内坐标（面板相对）----
+    // ---- 分组标题行内右侧按钮与状态条坐标（面板相对）----
     private static final int LOCATE_BTN_LEFT = 156;
     private static final int LOCATE_BTN_RIGHT = 168;
-    private static final int BAR_LEFT = 124;
-    private static final int BAR_RIGHT = 154;
+    private static final int CONFIG_BTN_LEFT = 142;
+    private static final int CONFIG_BTN_RIGHT = 154;
+    private static final int BAR_WIDTH = 30;
     private static final int BAR_INNER_W = 28;
 
     private static final int COL_ARROW = 0xFF4B4B4B;
     private static final int COL_HEADER_HOVER = 0x24FFFFFF;
-    private static final int COL_LOCATE_HOVER = 0x3CFFFFFF;
+    private static final int COL_BTN_HOVER = 0x3CFFFFFF;
     private static final int COL_SLOT_HOVER = 0x80FFFFFF;
     private static final int COL_BAR_BORDER = 0xFF3A3A3A;
     private static final int COL_BAR_BG = 0xFF1E1E1E;
@@ -106,43 +120,86 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
     private static final int COL_OFFLINE_BG = 0x60000000;
     private static final int COL_OFFLINE_TEXT = 0xFFFF6B6B;
 
+    private static String rememberedSearch = "";
+
     private final Scrollbar scrollbar;
     private final AETextField searchField;
-    private final SettingToggleButton<TerminalStyle> styleButton;
     private final SettingToggleButton<SortOrder> sortButton;
+    private final SettingToggleButton<SortDir> sortDirButton;
+    private final TypeFilterButton typeFilterButton;
+    private final SettingToggleButton<TerminalStyle> styleButton;
     private final CollapseAllButton collapseAllButton;
+    private final boolean supportsViewCells;
 
     private final List<Row> rows = new ArrayList<>();
     private final Map<AEKey, String> lowerNameCache = new HashMap<>();
     private final Set<Integer> searchCollapsedIds = new HashSet<>();
+    private final List<ItemStack> currentViewCells = new ArrayList<>();
+    @Nullable
+    private IPartitionList viewCellFilter;
 
+    private String activeSearchQuery = "";
     private int visibleRows = 4;
     private int styleOverride = -1;
     private int sortOverride = -1;
+    private int sortDirOverride = -1;
+    @Nullable
+    private String typeFilterOverride;
     private int lastRevision = -1;
     private int lastSyncedSort = -1;
+    private int lastSyncedSortDir = -1;
+    private String lastSyncedTypeFilter = "";
     private boolean lastSearchActive;
     private int expandedUnitCount;
     private int soleExpandedUnitId;
 
-    public StorageUnitTerminalScreen(StorageUnitTerminalMenu menu, Inventory playerInventory, Component title,
-            ScreenStyle style) {
+    public StorageUnitTerminalScreen(C menu, Inventory playerInventory, Component title, ScreenStyle style) {
         super(menu, playerInventory, title, style);
         this.imageWidth = GUI_WIDTH;
 
         this.scrollbar = this.widgets.addScrollBar("scrollbar", Scrollbar.BIG);
         this.searchField = this.widgets.addTextField("search");
         this.searchField.setPlaceholder(GuiText.SearchPlaceholder.text());
-        this.searchField.setResponder(this::onSearchChanged);
+        this.searchField.setResponder(this::onInternalSearchChanged);
 
-        this.styleButton = this.addToLeftToolbar(new SettingToggleButton<>(
-                Settings.TERMINAL_STYLE, currentStyle(), this::toggleTerminalStyle));
+        // 右侧视角元件面板（有线版 5 格）与网络工具箱面板（背包携带网络工具时显示）
+        List<Slot> viewCellSlots = menu.getSlots(SlotSemantics.VIEW_CELL);
+        this.supportsViewCells = !viewCellSlots.isEmpty();
+        if (this.supportsViewCells) {
+            List<Component> tooltip = Collections.singletonList(GuiText.TerminalViewCellsTooltip.text());
+            this.widgets.add("viewCells", new UpgradesPanel(viewCellSlots, () -> tooltip));
+        }
+        if (menu.getToolbox().isPresent()) {
+            this.widgets.add("toolbox", new ToolboxPanel(style, menu.getToolbox().getName()));
+        }
+
+        // 左侧工具栏：完整对齐 ME 终端（排序依据 / 排序方向 / 类型筛选 / 终端设置 / 终端风格 / 全部折叠）
         this.sortButton = this.addToLeftToolbar(new SettingToggleButton<>(
                 Settings.SORT_BY,
                 currentSortBy(),
                 order -> order == SortOrder.AMOUNT || order == SortOrder.NAME || order == SortOrder.MOD,
                 this::toggleSortOrder));
+        this.sortDirButton = this.addToLeftToolbar(new SettingToggleButton<>(
+                Settings.SORT_DIRECTION,
+                currentSortDir(),
+                this::toggleSortDir));
+        this.typeFilterButton = this.addToLeftToolbar(new TypeFilterButton());
+        this.addToLeftToolbar(new ActionButton(ActionItems.TERMINAL_SETTINGS, this::showSettings));
+        this.styleButton = this.addToLeftToolbar(new SettingToggleButton<>(
+                Settings.TERMINAL_STYLE, currentStyle(), this::toggleTerminalStyle));
         this.collapseAllButton = this.addToLeftToolbar(new CollapseAllButton());
+
+        if ((menu.isReturnedFromSubScreen() || this.config.isRememberLastSearch())
+                && rememberedSearch != null && !rememberedSearch.isEmpty()) {
+            this.searchField.setValue(rememberedSearch);
+            this.searchField.selectAll();
+            setActiveSearchText(rememberedSearch);
+        }
+        if (!menu.isReturnedFromSubScreen()
+                && this.config.isUseExternalSearch()
+                && this.config.isClearExternalSearchOnOpen()) {
+            ItemListMod.setSearchText("");
+        }
     }
 
     @Override
@@ -153,7 +210,38 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
 
         super.init();
 
+        if (shouldAutoFocus()) {
+            this.setInitialFocus(this.searchField);
+        }
         resetScrollbar();
+    }
+
+    private boolean shouldAutoFocus() {
+        return this.config.isAutoFocusSearch() && !this.config.isUseExternalSearch();
+    }
+
+    private void showSettings() {
+        this.switchToScreen(new StorageUnitTerminalSettingsScreen<>(this));
+    }
+
+    @Override
+    protected <P extends AEBaseScreen<C>> void onReturnFromSubScreen(AESubScreen<C, P> subScreen) {
+        if (subScreen instanceof StorageUnitTerminalSettingsScreen<?>) {
+            reinitialize();
+            if (!this.config.isUseExternalSearch()) {
+                setActiveSearchText(this.searchField.getValue());
+            }
+        }
+    }
+
+    @Override
+    public void removed() {
+        super.removed();
+        storeSearchState();
+    }
+
+    public void storeSearchState() {
+        rememberedSearch = this.searchField.getValue();
     }
 
     // ------------------------------------------------------------------
@@ -173,6 +261,18 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
             case 2 -> SortOrder.MOD;
             default -> SortOrder.AMOUNT;
         };
+    }
+
+    private SortDir currentSortDir() {
+        int ordinal = this.sortDirOverride >= 0 ? this.sortDirOverride : this.menu.sortDir;
+        return ordinal == 1 ? SortDir.DESCENDING : SortDir.ASCENDING;
+    }
+
+    private String currentTypeFilterId() {
+        if (this.typeFilterOverride != null) {
+            return this.typeFilterOverride;
+        }
+        return this.menu.typeFilter == null ? "" : this.menu.typeFilter;
     }
 
     private static int sortOrderToOrdinal(SortOrder order) {
@@ -200,19 +300,87 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
         rebuildRows();
     }
 
-    private void onSearchChanged(String raw) {
-        boolean active = raw != null && !raw.isBlank();
+    private void toggleSortDir(SettingToggleButton<SortDir> button, boolean backwards) {
+        SortDir next = button.getNextValue(backwards);
+        button.set(next);
+        int ord = next == SortDir.DESCENDING ? 1 : 0;
+        this.sortDirOverride = ord;
+        this.menu.sendSetSortDir(ord);
+        rebuildRows();
+    }
+
+    private void cycleTypeFilter(boolean backwards) {
+        List<String> options = new ArrayList<>();
+        options.add("");
+        for (AEKeyType keyType : AEKeyTypes.getAll()) {
+            options.add(keyType.getId().toString());
+        }
+        String cur = currentTypeFilterId();
+        int idx = options.indexOf(cur);
+        if (idx < 0) {
+            idx = 0;
+        }
+        int nextIdx = backwards
+                ? (idx - 1 + options.size()) % options.size()
+                : (idx + 1) % options.size();
+        String next = options.get(nextIdx);
+        this.typeFilterOverride = next;
+        this.menu.sendSetTypeFilter(next);
+        rebuildRows();
+    }
+
+    private void onInternalSearchChanged(String raw) {
+        if (!this.config.isUseExternalSearch()) {
+            setActiveSearchText(raw);
+        }
+    }
+
+    private void setActiveSearchText(@Nullable String raw) {
+        String normalized = raw == null ? "" : raw;
+        boolean changed = !Objects.equals(this.activeSearchQuery, normalized);
+        this.activeSearchQuery = normalized;
+
+        boolean active = !normalized.isBlank();
         if (!active) {
             this.searchCollapsedIds.clear();
         }
         if (active != this.lastSearchActive) {
             this.lastSearchActive = active;
-            sendUnitAction(active ? 1 : 0, StorageUnitActionPacket.ACTION_SET_SEARCH_ACTIVE, null);
+            sendUnitAction(active ? 1 : 0, StorageUnitActionPacket.ACTION_SET_SEARCH_ACTIVE, 0, null);
         }
-        rebuildRows();
+        if (changed) {
+            rebuildRows();
+        }
+    }
+
+    private void updateSearchSync() {
+        if (this.config.isUseExternalSearch()) {
+            this.searchField.setVisible(false);
+            String ext = ItemListMod.getSearchText();
+            if (!Objects.equals(this.activeSearchQuery, ext)) {
+                setActiveSearchText(ext);
+            }
+        } else {
+            this.searchField.setVisible(true);
+            this.searchField.setTooltipMessage(List.of(
+                    GuiText.SearchTooltip.text(),
+                    GuiText.SearchTooltipModId.text(),
+                    GuiText.SearchTooltipItemId.text()));
+            if (this.config.isSyncWithExternalSearch()) {
+                if (this.searchField.isFocused()) {
+                    ItemListMod.setSearchText(this.searchField.getValue());
+                } else if (ItemListMod.hasSearchFocus()) {
+                    String ext = ItemListMod.getSearchText();
+                    if (!Objects.equals(ext, this.searchField.getValue())) {
+                        this.searchField.setValue(ext);
+                    }
+                }
+            }
+        }
     }
 
     private void reinitialize() {
+        storeSearchState();
         this.children().removeAll(this.renderables);
         this.renderables.clear();
         this.init();
@@ -224,7 +392,7 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
     }
 
     // ------------------------------------------------------------------
-    // 行模型重建（筛选 / 排序 / 切片）
+    // 行模型重建（视角元件 / 类型筛选 / 搜索 / 排序 / 切片）
     // ------------------------------------------------------------------
 
     private void rebuildRows() {
@@ -237,43 +405,57 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
             return;
         }
 
-        String query = this.searchField.getValue().trim().toLowerCase(Locale.ROOT);
+        String query = this.activeSearchQuery.trim().toLowerCase(Locale.ROOT);
         boolean searching = !query.isEmpty();
         boolean modSearch = searching && query.startsWith("@") && query.length() > 1;
         String modQuery = modSearch ? query.substring(1) : "";
-        Comparator<StorageUnitSnapshot.Entry> comparator = entryComparator(currentSortBy());
+        String typeFilterId = currentTypeFilterId();
+        boolean hasTypeFilter = !typeFilterId.isEmpty();
+        IPartitionList partitionFilter = this.viewCellFilter;
+        Comparator<StorageUnitSnapshot.Entry> comparator = entryComparator(currentSortBy(), currentSortDir());
 
         for (StorageUnitSnapshot.Unit unit : units) {
-            List<StorageUnitSnapshot.Entry> filtered;
-            if (!searching) {
-                if (unit.collapsed()) {
-                    this.rows.add(new HeaderRow(unit, unit.totalTypes(), true));
+            boolean unitCollapsed = searching
+                    ? this.searchCollapsedIds.contains(unit.unitId())
+                    : unit.collapsed();
+
+            if (!searching && unitCollapsed) {
+                this.rows.add(new HeaderRow(unit, unit.totalTypes(), true));
+                continue;
+            }
+
+            boolean titleMatches = searching && !modSearch && unit.title().toLowerCase(Locale.ROOT).contains(query);
+            List<StorageUnitSnapshot.Entry> filtered = new ArrayList<>();
+            List<StorageUnitSnapshot.Entry> partitionMatched = new ArrayList<>();
+            for (StorageUnitSnapshot.Entry entry : unit.entries()) {
+                AEKey key = entry.key();
+                if (hasTypeFilter && !key.getType().getId().toString().equals(typeFilterId)) {
                     continue;
                 }
-                filtered = new ArrayList<>(unit.entries());
-            } else {
-                boolean titleMatches = !modSearch && unit.title().toLowerCase(Locale.ROOT).contains(query);
-                filtered = new ArrayList<>();
-                for (StorageUnitSnapshot.Entry entry : unit.entries()) {
-                    if (matchesSearch(entry.key(), query, modSearch, modQuery)) {
-                        filtered.add(entry);
-                    }
-                }
-                if (!titleMatches && filtered.isEmpty()) {
+                if (partitionFilter != null && !partitionFilter.isListed(key)) {
                     continue;
                 }
-                if (titleMatches && filtered.isEmpty() && !unit.entries().isEmpty()) {
-                    filtered.addAll(unit.entries());
+                partitionMatched.add(entry);
+                if (!searching || matchesSearch(key, query, modSearch, modQuery)) {
+                    filtered.add(entry);
                 }
             }
 
-            boolean collapsed = searching
-                    ? this.searchCollapsedIds.contains(unit.unitId())
-                    : unit.collapsed();
-            int displayTypes = searching ? filtered.size() : unit.totalTypes();
-            this.rows.add(new HeaderRow(unit, displayTypes, collapsed));
+            if (searching) {
+                if (!titleMatches && filtered.isEmpty()) {
+                    continue;
+                }
+                if (titleMatches && filtered.isEmpty() && !partitionMatched.isEmpty()) {
+                    filtered.addAll(partitionMatched);
+                }
+            }
 
-            if (!collapsed) {
+            int displayTypes = (searching || hasTypeFilter || partitionFilter != null)
+                    ? filtered.size()
+                    : unit.totalTypes();
+            this.rows.add(new HeaderRow(unit, displayTypes, unitCollapsed));
+
+            if (!unitCollapsed) {
                 this.expandedUnitCount++;
                 this.soleExpandedUnitId = this.expandedUnitCount == 1 ? unit.unitId() : 0;
 
@@ -307,8 +489,8 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
                 k -> k.getDisplayName().getString().toLowerCase(Locale.ROOT));
     }
 
-    private Comparator<StorageUnitSnapshot.Entry> entryComparator(SortOrder sort) {
-        return switch (sort) {
+    private Comparator<StorageUnitSnapshot.Entry> entryComparator(SortOrder sort, SortDir dir) {
+        Comparator<StorageUnitSnapshot.Entry> base = switch (sort) {
             case NAME -> (a, b) -> {
                 int cmp = lowerName(a.key()).compareTo(lowerName(b.key()));
                 return cmp != 0 ? cmp : Long.compare(b.amount(), a.amount());
@@ -326,6 +508,7 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
                 return cmp != 0 ? cmp : lowerName(a.key()).compareTo(lowerName(b.key()));
             };
         };
+        return dir == SortDir.DESCENDING ? base.reversed() : base;
     }
 
     private boolean isAllCollapsed() {
@@ -342,12 +525,29 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
     }
 
     // ------------------------------------------------------------------
-    // 每帧同步
+    // 每帧同步与客户端 tick
     // ------------------------------------------------------------------
+
+    @Override
+    public void containerTick() {
+        super.containerTick();
+        if (this.supportsViewCells) {
+            List<ItemStack> viewCells = this.menu.getViewCells();
+            if (!this.currentViewCells.equals(viewCells)) {
+                this.currentViewCells.clear();
+                for (ItemStack stack : viewCells) {
+                    this.currentViewCells.add(stack.copy());
+                }
+                this.viewCellFilter = ViewCellItem.createFilter(AEKeyFilter.none(), this.currentViewCells);
+                rebuildRows();
+            }
+        }
+    }
 
     @Override
     protected void updateBeforeRender() {
         super.updateBeforeRender();
+        updateSearchSync();
 
         boolean needRebuild = false;
         int rev = this.menu.getClientRevision();
@@ -363,6 +563,22 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
                 needRebuild = true;
             }
         }
+        if (this.menu.sortDir != this.lastSyncedSortDir) {
+            this.lastSyncedSortDir = this.menu.sortDir;
+            if (this.sortDirOverride < 0 || this.sortDirOverride == this.menu.sortDir) {
+                this.sortDirOverride = -1;
+                this.sortDirButton.set(currentSortDir());
+                needRebuild = true;
+            }
+        }
+        String syncedFilter = this.menu.typeFilter == null ? "" : this.menu.typeFilter;
+        if (!Objects.equals(syncedFilter, this.lastSyncedTypeFilter)) {
+            this.lastSyncedTypeFilter = syncedFilter;
+            if (this.typeFilterOverride == null || Objects.equals(this.typeFilterOverride, syncedFilter)) {
+                this.typeFilterOverride = null;
+                needRebuild = true;
+            }
+        }
         if (this.styleOverride >= 0 && this.styleOverride == this.menu.terminalStyle) {
             this.styleOverride = -1;
             this.styleButton.set(currentStyle());
@@ -370,6 +586,39 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
         if (needRebuild) {
             rebuildRows();
         }
+    }
+
+    // ------------------------------------------------------------------
+    // JEI / EMI / REI 等第三方配方模组悬停物品识别钩子
+    // ------------------------------------------------------------------
+
+    @Nullable
+    @Override
+    public StackWithBounds getStackUnderMouse(double mouseX, double mouseY) {
+        StackWithBounds base = super.getStackUnderMouse(mouseX, mouseY);
+        if (base != null) {
+            return base;
+        }
+        int mx = (int) mouseX - this.leftPos;
+        int my = (int) mouseY - this.topPos;
+        if (!isInsideList(mx, my)) {
+            return null;
+        }
+        int visualRow = (my - HEADER_H) / ROW_H;
+        Row row = rowAt(my);
+        if (!(row instanceof SlotsRow slotsRow)) {
+            return null;
+        }
+        StorageUnitSnapshot.Entry entry = entryAt(slotsRow, mx, my);
+        if (entry == null) {
+            return null;
+        }
+        int col = (mx - SLOT_LEFT) / ROW_H;
+        int sx = this.leftPos + SLOT_LEFT + col * ROW_H;
+        int sy = this.topPos + (visualRow + 1) * ROW_H;
+        return new StackWithBounds(
+                new GenericStack(entry.key(), Math.max(1L, entry.amount())),
+                new Rect2i(sx, sy, 16, 16));
     }
 
     // ------------------------------------------------------------------
@@ -395,7 +644,6 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
             int rowIndex = scrollLevel + i;
             if (rowIndex < this.rows.size() && this.rows.get(rowIndex) instanceof SlotsRow) {
                 int invV = first ? V_INV_TOP : (last ? V_INV_BOT : V_INV_MID);
-                // 未占满的行仍绘制完整 9 格，多余槽位保持空白
                 int invW = SLOT_LEFT + ROW_H * COLUMNS - 1;
                 guiGraphics.blit(TEXTURE, offsetX, currentY, 0, invV, invW, ROW_H, TEX_SIZE, TEX_SIZE);
             }
@@ -442,6 +690,14 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
         }
     }
 
+    private static boolean hasConfigButton(StorageUnitSnapshot.Unit unit) {
+        return unit.canOpenUi() || unit.canEditPriority();
+    }
+
+    private static int configButtonLeft(StorageUnitSnapshot.Unit unit) {
+        return unit.hasPos() ? CONFIG_BTN_LEFT : LOCATE_BTN_LEFT;
+    }
+
     private void drawHeaderRow(GuiGraphics guiGraphics, HeaderRow header, int rowTop, int mx, int my, int textColor) {
         StorageUnitSnapshot.Unit unit = header.unit();
         boolean rowHovered = mx >= LIST_LEFT && mx < LIST_RIGHT && my >= rowTop && my < rowTop + ROW_H;
@@ -449,10 +705,8 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
             guiGraphics.fill(LIST_LEFT, rowTop, LIST_RIGHT, rowTop + ROW_H, COL_HEADER_HOVER);
         }
 
-        // 折叠 / 展开像素三角箭头
         drawDisclosureTriangle(guiGraphics, 10, rowTop + 7, !header.collapsed());
 
-        // 单元代表图标（12×12）
         int titleX = 18;
         if (unit.icon() != null && AEKeyRendering.get(unit.icon().getType()) != null) {
             guiGraphics.pose().pushPose();
@@ -463,25 +717,47 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
             titleX = 31;
         }
 
-        // 右侧定位图钉按钮
+        int rightAnchor = LIST_RIGHT - 3;
+
+        // 最右侧：定位图钉按钮
         if (unit.hasPos()) {
             boolean locateHover = mx >= LOCATE_BTN_LEFT && mx < LOCATE_BTN_RIGHT
                     && my >= rowTop + 2 && my < rowTop + ROW_H - 2;
             if (locateHover) {
-                guiGraphics.fill(LOCATE_BTN_LEFT, rowTop + 2, LOCATE_BTN_RIGHT, rowTop + ROW_H - 2, COL_LOCATE_HOVER);
+                guiGraphics.fill(LOCATE_BTN_LEFT, rowTop + 2, LOCATE_BTN_RIGHT, rowTop + ROW_H - 2, COL_BTN_HOVER);
             }
             guiGraphics.blit(WidgetSprites.SHEET,
                     LOCATE_BTN_LEFT + 3, rowTop + 4,
                     WidgetSprites.ICON_LOCATE_U, WidgetSprites.ICON_LOCATE_V,
                     WidgetSprites.ICON_LOCATE_W, WidgetSprites.ICON_LOCATE_H,
                     WidgetSprites.SHEET_W, WidgetSprites.SHEET_H);
+            rightAnchor = LOCATE_BTN_LEFT - 2;
         }
 
-        // 右侧容量/占用指示器
-        int titleRightLimit = unit.hasPos() ? LOCATE_BTN_LEFT - 2 : LIST_RIGHT - 4;
+        // 定位按钮左侧：配置齿轮按钮（远程打开 AE2 存储单元 UI 或修改优先级）
+        if (hasConfigButton(unit)) {
+            int cfgLeft = configButtonLeft(unit);
+            int cfgRight = cfgLeft + 12;
+            boolean cfgHover = mx >= cfgLeft && mx < cfgRight
+                    && my >= rowTop + 2 && my < rowTop + ROW_H - 2;
+            if (cfgHover) {
+                guiGraphics.fill(cfgLeft, rowTop + 2, cfgRight, rowTop + ROW_H - 2, COL_BTN_HOVER);
+            }
+            guiGraphics.pose().pushPose();
+            guiGraphics.pose().translate(cfgLeft + 1.0F, rowTop + 4.0F, 0.0F);
+            guiGraphics.pose().scale(0.625F, 0.625F, 1.0F);
+            Icon.COG.getBlitter().dest(0, 0).blit(guiGraphics);
+            guiGraphics.pose().popPose();
+            rightAnchor = cfgLeft - 3;
+        }
+
+        // 状态条或种类数徽标
+        int titleRightLimit;
         if (unit.totalSlots() > 0) {
-            guiGraphics.fill(BAR_LEFT, rowTop + 6, BAR_RIGHT, rowTop + 12, COL_BAR_BORDER);
-            guiGraphics.fill(BAR_LEFT + 1, rowTop + 7, BAR_RIGHT - 1, rowTop + 11, COL_BAR_BG);
+            int barRight = rightAnchor;
+            int barLeft = barRight - BAR_WIDTH;
+            guiGraphics.fill(barLeft, rowTop + 6, barRight, rowTop + 12, COL_BAR_BORDER);
+            guiGraphics.fill(barLeft + 1, rowTop + 7, barRight - 1, rowTop + 11, COL_BAR_BG);
             int filled = Math.round((float) BAR_INNER_W * Math.min(unit.usedSlots(), unit.totalSlots())
                     / unit.totalSlots());
             if (filled > 0) {
@@ -490,18 +766,16 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
                     case 1 -> COL_BAR_WARN;
                     default -> COL_BAR_OK;
                 };
-                guiGraphics.fill(BAR_LEFT + 1, rowTop + 7, BAR_LEFT + 1 + filled, rowTop + 11, barColor);
+                guiGraphics.fill(barLeft + 1, rowTop + 7, barLeft + 1 + filled, rowTop + 11, barColor);
             }
-            titleRightLimit = BAR_LEFT - 3;
+            titleRightLimit = barLeft - 3;
         } else {
             String countBadge = String.valueOf(header.displayTypes());
             int badgeW = this.font.width(countBadge);
-            int badgeRight = unit.hasPos() ? LOCATE_BTN_LEFT - 3 : LIST_RIGHT - 4;
-            guiGraphics.drawString(this.font, countBadge, badgeRight - badgeW, rowTop + 5, COL_COUNT_DIM, false);
-            titleRightLimit = badgeRight - badgeW - 4;
+            guiGraphics.drawString(this.font, countBadge, rightAnchor - badgeW, rowTop + 5, COL_COUNT_DIM, false);
+            titleRightLimit = rightAnchor - badgeW - 4;
         }
 
-        // 裁剪后的单元名称
         int maxTitleW = Math.max(16, titleRightLimit - titleX);
         FormattedCharSequence clipped = Language.getInstance().getVisualOrder(
                 this.font.substrByWidth(Component.literal(unit.title()), maxTitleW));
@@ -591,6 +865,28 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
                     List.of(Component.translatable("gui.ae_monitornet.unit_terminal.tip.locate")), x, y);
             return;
         }
+        if (hasConfigButton(unit)) {
+            int cfgLeft = configButtonLeft(unit);
+            if (mx >= cfgLeft && mx < cfgLeft + 12) {
+                List<Component> tip = new ArrayList<>(2);
+                if (unit.canOpenUi() && isUnitLoadedOnClient(unit)) {
+                    tip.add(Component.translatable("gui.ae_monitornet.unit_terminal.tip.config_open"));
+                    if (unit.canEditPriority()) {
+                        tip.add(Component.translatable("gui.ae_monitornet.unit_terminal.tip.config_priority_shift",
+                                unit.priority()).withStyle(ChatFormatting.GRAY));
+                    }
+                } else if (unit.canEditPriority()) {
+                    tip.add(Component.translatable("gui.ae_monitornet.unit_terminal.tip.config_priority_only",
+                            unit.priority()));
+                } else {
+                    tip.add(Component.translatable("gui.ae_monitornet.unit_terminal.tip.config_out_of_range")
+                            .withStyle(ChatFormatting.GRAY));
+                }
+                guiGraphics.renderComponentTooltip(this.font, tip, x, y);
+                return;
+            }
+        }
+
         List<Component> lines = new ArrayList<>();
         lines.add(Component.literal(unit.title()).withStyle(ChatFormatting.WHITE));
         lines.add(Component.translatable("gui.ae_monitornet.unit_terminal.tip.priority", unit.priority())
@@ -634,7 +930,7 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 1 && this.searchField.isMouseOver(mouseX, mouseY)) {
+        if (button == 1 && this.searchField.isVisible() && this.searchField.isMouseOver(mouseX, mouseY)) {
             this.searchField.setValue("");
             return super.mouseClicked(mouseX, mouseY, 0);
         }
@@ -647,24 +943,29 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
 
             if (row instanceof HeaderRow header) {
                 StorageUnitSnapshot.Unit unit = header.unit();
-                // 定位图钉按钮在空手/持物时都优先响应左键
                 if (button == 0 && unit.hasPos() && mx >= LOCATE_BTN_LEFT && mx < LOCATE_BTN_RIGHT) {
-                    sendUnitAction(unit.unitId(), StorageUnitActionPacket.ACTION_LOCATE, null);
+                    sendUnitAction(unit.unitId(), StorageUnitActionPacket.ACTION_LOCATE, 0, null);
                     return true;
                 }
-                // 光标持物时按定向存入规则尝试存入（仅 1 栏展开时任意位置可存，多栏时须点在已展开单元上）
+                if (button == 0 && hasConfigButton(unit)) {
+                    int cfgLeft = configButtonLeft(unit);
+                    if (mx >= cfgLeft && mx < cfgLeft + 12) {
+                        onConfigButtonClicked(unit);
+                        return true;
+                    }
+                }
                 if (!carried.isEmpty() && (button == 0 || button == 1)) {
                     handleGridClick(row, 0, null, button);
                     return true;
                 }
                 if (button == 0) {
-                    if (!this.searchField.getValue().isBlank()) {
+                    if (!this.activeSearchQuery.isBlank()) {
                         if (!this.searchCollapsedIds.remove(unit.unitId())) {
                             this.searchCollapsedIds.add(unit.unitId());
                         }
                         rebuildRows();
                     } else {
-                        sendUnitAction(unit.unitId(), StorageUnitActionPacket.ACTION_TOGGLE_COLLAPSE, null);
+                        sendUnitAction(unit.unitId(), StorageUnitActionPacket.ACTION_TOGGLE_COLLAPSE, 0, null);
                     }
                 }
                 return true;
@@ -686,14 +987,27 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
-    /**
-     * 解析当前光标位置对应的定向存入目标单元 ID：
-     * <ul>
-     *   <li>0 个展开单元 → 0（不允许存入）；</li>
-     *   <li>恰好 1 个展开单元 → 返回该唯一展开单元（终端列表区任意位置均可存入）；</li>
-     *   <li>2 个及以上展开单元 → 仅当光标位于某个已展开单元的标题行或槽位行上时返回该单元，否则 0。</li>
-     * </ul>
-     */
+    private void onConfigButtonClicked(StorageUnitSnapshot.Unit unit) {
+        if (!hasShiftDown() && unit.canOpenUi() && isUnitLoadedOnClient(unit)) {
+            sendUnitAction(unit.unitId(), StorageUnitActionPacket.ACTION_OPEN_UNIT_UI, 0, null);
+            return;
+        }
+        if (unit.canEditPriority()) {
+            this.switchToScreen(new StorageUnitPriorityScreen<>(this, unit));
+        }
+    }
+
+    private static boolean isUnitLoadedOnClient(StorageUnitSnapshot.Unit unit) {
+        if (!unit.hasPos()) {
+            return false;
+        }
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null || !level.dimension().location().toString().equals(unit.dimension())) {
+            return false;
+        }
+        return level.getBlockEntity(unit.pos()) != null;
+    }
+
     private int resolveInsertUnitId(@Nullable Row hoveredRow) {
         if (this.expandedUnitCount <= 0) {
             return 0;
@@ -714,16 +1028,14 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
         boolean shift = hasShiftDown();
         ItemStack carried = this.menu.getCarried();
 
-        // 1. 左键点击支持容器装填的资源（流体、化学品等）：从该单元装入桶/容器
         if (button == 0 && clickedKey != null && ContainerItemStrategies.isKeySupported(clickedKey)) {
             byte action = shift
                     ? StorageUnitActionPacket.ACTION_FILL_CONTAINER_ALL
                     : StorageUnitActionPacket.ACTION_FILL_CONTAINER;
-            sendUnitAction(unitId, action, clickedKey);
+            sendUnitAction(unitId, action, 0, clickedKey);
             return;
         }
 
-        // 2. 光标持物时的存入（含右键倒空流体容器与左/右键存物品）：严格定向存入目标展开单元
         if (!carried.isEmpty() && (button == 0 || button == 1)) {
             int insertUnitId = resolveInsertUnitId(hoveredRow);
             if (insertUnitId <= 0) {
@@ -733,12 +1045,12 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
                 byte action = shift
                         ? StorageUnitActionPacket.ACTION_EMPTY_CONTAINER_ALL
                         : StorageUnitActionPacket.ACTION_EMPTY_CONTAINER;
-                sendUnitAction(insertUnitId, action, null);
+                sendUnitAction(insertUnitId, action, 0, null);
             } else {
                 byte action = button == 1
                         ? StorageUnitActionPacket.ACTION_RIGHT_CLICK
                         : StorageUnitActionPacket.ACTION_LEFT_CLICK;
-                sendUnitAction(insertUnitId, action, null);
+                sendUnitAction(insertUnitId, action, 0, null);
             }
             return;
         }
@@ -747,25 +1059,23 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
             return;
         }
 
-        // 3. 创造中键克隆
         if (Minecraft.getInstance().options.keyPickItem.matchesMouse(button)) {
             if (getPlayer().getAbilities().instabuild) {
-                sendUnitAction(unitId, StorageUnitActionPacket.ACTION_CREATIVE_CLONE, clickedKey);
+                sendUnitAction(unitId, StorageUnitActionPacket.ACTION_CREATIVE_CLONE, 0, clickedKey);
             }
             return;
         }
 
-        // 4. 空手取物：常规左/右键与 Shift 组合
         if (button == 0) {
             byte action = shift
                     ? StorageUnitActionPacket.ACTION_SHIFT_LEFT
                     : StorageUnitActionPacket.ACTION_LEFT_CLICK;
-            sendUnitAction(unitId, action, clickedKey);
+            sendUnitAction(unitId, action, 0, clickedKey);
         } else if (button == 1) {
             byte action = shift
                     ? StorageUnitActionPacket.ACTION_PICKUP_SINGLE
                     : StorageUnitActionPacket.ACTION_RIGHT_CLICK;
-            sendUnitAction(unitId, action, clickedKey);
+            sendUnitAction(unitId, action, 0, clickedKey);
         }
     }
 
@@ -781,7 +1091,8 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
                     StorageUnitSnapshot.Entry entry = entryAt(slotsRow, mx, my);
                     if (entry != null) {
                         for (int i = 0; i < times; i++) {
-                            sendUnitAction(slotsRow.unitId(), StorageUnitActionPacket.ACTION_PICKUP_SINGLE, entry.key());
+                            sendUnitAction(slotsRow.unitId(),
+                                    StorageUnitActionPacket.ACTION_PICKUP_SINGLE, 0, entry.key());
                         }
                         return true;
                     }
@@ -790,7 +1101,7 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
                     int insertUnitId = resolveInsertUnitId(row);
                     if (insertUnitId > 0) {
                         for (int i = 0; i < times; i++) {
-                            sendUnitAction(insertUnitId, StorageUnitActionPacket.ACTION_INSERT_SINGLE, null);
+                            sendUnitAction(insertUnitId, StorageUnitActionPacket.ACTION_INSERT_SINGLE, 0, null);
                         }
                         return true;
                     }
@@ -802,7 +1113,7 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
 
     @Override
     public boolean charTyped(char character, int modifiers) {
-        if (character == ' ' && this.searchField.getValue().isEmpty()) {
+        if (character == ' ' && this.searchField.isVisible() && this.searchField.getValue().isEmpty()) {
             return true;
         }
         return super.charTyped(character, modifiers);
@@ -854,13 +1165,17 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
         return slotsRow.entries().get(slotsRow.offset() + col);
     }
 
-    private void sendUnitAction(int unitId, byte action, @Nullable AEKey key) {
+    void sendSetUnitPriority(int unitId, int newPriority) {
+        sendUnitAction(unitId, StorageUnitActionPacket.ACTION_SET_PRIORITY, newPriority, null);
+    }
+
+    private void sendUnitAction(int unitId, byte action, int arg, @Nullable AEKey key) {
         MonitorNetNetwork.sendUnitActionToServer(
-                new StorageUnitActionPacket(this.menu.containerId, action, unitId, key));
+                new StorageUnitActionPacket(this.menu.containerId, action, unitId, arg, key));
     }
 
     // ------------------------------------------------------------------
-    // 内部行模型与全部折叠按钮
+    // 内部行模型与侧栏按钮
     // ------------------------------------------------------------------
 
     private sealed interface Row permits HeaderRow, SlotsRow {
@@ -873,19 +1188,58 @@ public class StorageUnitTerminalScreen extends AEBaseScreen<StorageUnitTerminalM
             implements Row {
     }
 
+    private final class TypeFilterButton extends IconButton {
+
+        TypeFilterButton() {
+            super(btn -> cycleTypeFilter(isHandlingRightClick() || hasShiftDown()));
+        }
+
+        @Override
+        protected Icon getIcon() {
+            String filterId = currentTypeFilterId();
+            if (filterId.isEmpty()) {
+                return Icon.TYPE_FILTER_ALL;
+            }
+            if (filterId.equals(AEKeyType.items().getId().toString())) {
+                return Icon.TYPE_FILTER_ITEMS;
+            }
+            if (filterId.equals(AEKeyType.fluids().getId().toString())) {
+                return Icon.TYPE_FILTER_FLUIDS;
+            }
+            return Icon.S_STORAGE;
+        }
+
+        @Override
+        public List<Component> getTooltipMessage() {
+            String filterId = currentTypeFilterId();
+            Component currentDesc = Component.translatable("gui.ae_monitornet.unit_terminal.type_all");
+            if (!filterId.isEmpty()) {
+                for (AEKeyType keyType : AEKeyTypes.getAll()) {
+                    if (keyType.getId().toString().equals(filterId)) {
+                        currentDesc = keyType.getDescription();
+                        break;
+                    }
+                }
+            }
+            return List.of(
+                    GuiText.ConfigureVisibleTypes.text(),
+                    currentDesc.copy().withStyle(ChatFormatting.GRAY));
+        }
+    }
+
     private final class CollapseAllButton extends IconButton {
 
         CollapseAllButton() {
             super(btn -> {
                 boolean expand = isAllCollapsed();
                 searchCollapsedIds.clear();
-                sendUnitAction(expand ? -2 : -1, StorageUnitActionPacket.ACTION_TOGGLE_COLLAPSE, null);
+                sendUnitAction(expand ? -2 : -1, StorageUnitActionPacket.ACTION_TOGGLE_COLLAPSE, 0, null);
             });
         }
 
         @Override
         protected Icon getIcon() {
-            return isAllCollapsed() ? Icon.ARROW_DOWN : Icon.ARROW_UP;
+            return isAllCollapsed() ? Icon.PATTERN_ACCESS_SHOW : Icon.PATTERN_ACCESS_HIDE;
         }
 
         @Override

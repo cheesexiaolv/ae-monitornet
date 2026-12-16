@@ -3,6 +3,7 @@ package com.cheesexiaolv.monitornet;
 import com.cheesexiaolv.monitornet.Init.ModItems;
 import com.cheesexiaolv.monitornet.menu.AdvancedThroughputMonitorMenu;
 import com.cheesexiaolv.monitornet.menu.StorageUnitTerminalMenu;
+import com.cheesexiaolv.monitornet.menu.StorageUnitTerminalWirelessMenu;
 import com.cheesexiaolv.monitornet.menu.ThroughputTerminalMenu;
 import com.cheesexiaolv.monitornet.menu.ThroughputTerminalWirelessMenu;
 
@@ -67,6 +68,7 @@ public class CommonEvents {
         registerMenu(registry, AppEng.makeId("throughput_terminal"), ThroughputTerminalMenu.TYPE);
         registerMenu(registry, AppEng.makeId("wireless_throughput_terminal"), ThroughputTerminalWirelessMenu.TYPE);
         registerMenu(registry, AppEng.makeId("storage_unit_terminal"), StorageUnitTerminalMenu.TYPE);
+        registerMenu(registry, AppEng.makeId("wireless_storage_unit_terminal"), StorageUnitTerminalWirelessMenu.TYPE);
     }
 
     private static void registerMenu(Registry<MenuType<?>> registry, ResourceLocation id, MenuType<?> type) {
@@ -97,14 +99,18 @@ public class CommonEvents {
     @SubscribeEvent
     public static void onCommonSetup(FMLCommonSetupEvent event) {
         event.enqueueWork(() -> {
-            var item = ModItems.WIRELESS_THROUGHPUT_TERMINAL.get();
-            var energy = AEItems.ENERGY_CARD;
-            if (Upgrades.getMaxInstallable(energy, item) == 0) {
-                Upgrades.add(energy, item, 2);
-            }
-            if (GridLinkables.get(item) == null) {
-                GridLinkables.register(item, WirelessTerminalItem.LINKABLE_HANDLER);
-            }
+            registerWirelessTerminalFeatures(ModItems.WIRELESS_THROUGHPUT_TERMINAL.get());
+            registerWirelessTerminalFeatures(ModItems.WIRELESS_STORAGE_UNIT_TERMINAL.get());
         });
+    }
+
+    private static void registerWirelessTerminalFeatures(net.minecraft.world.item.Item item) {
+        var energy = AEItems.ENERGY_CARD;
+        if (Upgrades.getMaxInstallable(energy, item) == 0) {
+            Upgrades.add(energy, item, 2);
+        }
+        if (GridLinkables.get(item) == null) {
+            GridLinkables.register(item, WirelessTerminalItem.LINKABLE_HANDLER);
+        }
     }
 }

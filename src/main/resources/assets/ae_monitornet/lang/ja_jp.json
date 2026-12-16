@@ -43,5 +43,13 @@
   "gui.ae_monitornet.unit_terminal.tip.click_expand": "クリックで展開",
   "gui.ae_monitornet.unit_terminal.tip.collapse_all": "すべて折りたたむ",
   "gui.ae_monitornet.unit_terminal.tip.expand_all": "すべて展開",
-  "gui.ae_monitornet.unit_terminal.offline": "MEネットワークオフライン"
+  "gui.ae_monitornet.unit_terminal.offline": "MEネットワークオフライン",
+  "item.ae_monitornet.wireless_storage_unit_terminal": "ワイヤレスMEストレージユニットターミナル",
+  "key.ae2.wireless_storage_unit_terminal": "ワイヤレスMEストレージユニットターミナルを開く",
+  "gui.ae_monitornet.unit_terminal.type_all": "すべての種類",
+  "gui.ae_monitornet.unit_terminal.priority_title": "優先度 · %s",
+  "gui.ae_monitornet.unit_terminal.tip.config_open": "左クリック: ストレージユニットUIを開く",
+  "gui.ae_monitornet.unit_terminal.tip.config_priority_shift": "Shift+左クリック: 優先度設定（現在: %s）",
+  "gui.ae_monitornet.unit_terminal.tip.config_priority_only": "優先度を設定（現在: %s）",
+  "gui.ae_monitornet.unit_terminal.tip.config_out_of_range": "チャンク未読み込みのためUIを開けません"
 }

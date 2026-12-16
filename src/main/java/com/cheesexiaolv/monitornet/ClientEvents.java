@@ -5,9 +5,11 @@ import com.cheesexiaolv.monitornet.client.TerminalClientPackets;
 import com.cheesexiaolv.monitornet.client.gui.AdvancedThroughputMonitorScreen;
 import com.cheesexiaolv.monitornet.client.gui.StorageUnitTerminalScreen;
 import com.cheesexiaolv.monitornet.client.gui.ThroughputTerminalScreen;
+import com.cheesexiaolv.monitornet.client.gui.WirelessStorageUnitTerminalScreen;
 import com.cheesexiaolv.monitornet.client.gui.WirelessThroughputTerminalScreen;
 import com.cheesexiaolv.monitornet.menu.AdvancedThroughputMonitorMenu;
 import com.cheesexiaolv.monitornet.menu.StorageUnitTerminalMenu;
+import com.cheesexiaolv.monitornet.menu.StorageUnitTerminalWirelessMenu;
 import com.cheesexiaolv.monitornet.menu.ThroughputTerminalMenu;
 import com.cheesexiaolv.monitornet.menu.ThroughputTerminalWirelessMenu;
 import com.cheesexiaolv.monitornet.network.MonitorNetNetwork;
@@ -111,28 +113,31 @@ public class ClientEvents {
                 ThroughputTerminalMenu.TYPE,
                 ThroughputTerminalScreen::new,
                 "/screens/throughput_terminal.json");
-        // 无线版复用同一份样式（版式完全一致，只是菜单类型不同）。
-        // 装了 AE2WTLib 时换成「感知通用终端」的界面（左侧多一个"切换终端"按钮 + 热键切换）；
-        // 没装时用普通薄壳版 —— xmod 的类只有确认装了 mod 才会被加载（软依赖不能硬 import）。
+        InitScreens.<StorageUnitTerminalMenu, StorageUnitTerminalScreen<StorageUnitTerminalMenu>>register(
+                event,
+                StorageUnitTerminalMenu.TYPE,
+                StorageUnitTerminalScreen::new,
+                "/screens/storage_unit_terminal.json");
+
+        // 无线版复用各自有线版样式。装了 AE2WTLib 时换成感知通用终端（WUT）界面，支持切换轮盘与热键切换。
         if (AE2WtLibPlugin.isLoaded()) {
-            AE2WtLibClientHook.registerWirelessTerminalScreen(event);
+            AE2WtLibClientHook.registerWirelessTerminalScreens(event);
         } else {
             InitScreens.register(
                     event,
                     ThroughputTerminalWirelessMenu.TYPE,
                     WirelessThroughputTerminalScreen::new,
                     "/screens/throughput_terminal.json");
+            InitScreens.register(
+                    event,
+                    StorageUnitTerminalWirelessMenu.TYPE,
+                    WirelessStorageUnitTerminalScreen::new,
+                    "/screens/storage_unit_terminal.json");
         }
-
-        InitScreens.register(
-                event,
-                StorageUnitTerminalMenu.TYPE,
-                StorageUnitTerminalScreen::new,
-                "/screens/storage_unit_terminal.json");
 
         // 屏幕注册失败同样是"静默"的（菜单能开、但没有任何屏幕 → 客户端看不到界面，日志无痕），
         // 所以像部件模型 / 指南那样留一行启动日志作为"登记确实发生过"的直接证据。
-        LOGGER.info("Registered 4 menu screens (advanced monitor / terminal / wireless terminal / storage unit terminal)");
+        LOGGER.info("Registered 5 menu screens (advanced monitor / 2 wired terminals / 2 wireless terminals)");
     }
 
     @SubscribeEvent

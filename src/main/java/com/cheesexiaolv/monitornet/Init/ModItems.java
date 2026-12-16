@@ -2,6 +2,7 @@ package com.cheesexiaolv.monitornet.Init;
 
 import com.cheesexiaolv.monitornet.AeMonitorNet;
 import com.cheesexiaolv.monitornet.Items.ThroughputMonitorConfigurator;
+import com.cheesexiaolv.monitornet.Items.WirelessStorageUnitTerminalItem;
 import com.cheesexiaolv.monitornet.Items.WirelessThroughputTerminalItem;
 import com.cheesexiaolv.monitornet.Parts.AdvancedThroughputMonitorPart;
 import com.cheesexiaolv.monitornet.Parts.MonitorRefs;
@@ -133,6 +134,26 @@ public class ModItems {
                             StorageUnitTerminalPart.class,
                             StorageUnitTerminalPart::new
                     ));
+
+    // 7. wireless storage unit terminal (same lazy memoization pattern as wireless_throughput_terminal for AE2WTLib)
+    private static Item wirelessStorageUnitTerminal;
+
+    public static Item wirelessStorageUnitTerminal() {
+        if (wirelessStorageUnitTerminal == null) {
+            wirelessStorageUnitTerminal = createWirelessStorageUnitTerminal();
+        }
+        return wirelessStorageUnitTerminal;
+    }
+
+    public static final DeferredHolder<Item, Item> WIRELESS_STORAGE_UNIT_TERMINAL =
+            ITEMS.register("wireless_storage_unit_terminal", ModItems::wirelessStorageUnitTerminal);
+
+    private static Item createWirelessStorageUnitTerminal() {
+        if (AE2WtLibPlugin.isLoaded()) {
+            return AE2WtLibHook.createUniversalStorageUnitTerminalItem();
+        }
+        return new WirelessStorageUnitTerminalItem(new Item.Properties().stacksTo(1));
+    }
 
     /**
      * 无线终端物品的工厂：装了 AE2WTLib 就用它的通用终端子类（{@code ItemWT}），否则用不依赖它的基类。

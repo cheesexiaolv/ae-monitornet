@@ -2,16 +2,21 @@
 
 ## 2.0.0a — 1.21.1 / NeoForge
 
-> ⚠️ 网络协议号从 2 升到 3（新增存储单元终端双向载荷）：联机时客户端与服务端需同步升级。
+> ⚠️ 网络协议号升至 4（新增存储单元终端双向载荷与远程配置动作）：联机时客户端与服务端需同步升级。
 
 ### 新功能
 
-- **ME存储单元终端（`ae_monitornet:storage_unit_terminal`，初版）**
+- **ME存储单元终端（`ae_monitornet:storage_unit_terminal`）与无线ME存储单元终端（`ae_monitornet:wireless_storage_unit_terminal`）**
   - 按网络中的存储挂载单元（`IStorageProvider` 宿主：ME 驱动器、ME 箱子、ME 存储总线、扩展驱动器、多方块存储等）分组展示内容，不直读元件物品 NBT，兼容高版本各类自定义元件与外部存储。
-  - 贴图与部件/物品模型已私有化至 `assets/ae_monitornet/`（`textures/gui/storage_unit_terminal.png` 及 `textures/part/storage_unit_terminal_front_*.png`），便于后续自定义重绘。
-  - 展开的存储单元始终按完整 9 格行展示（空单元保留 1 行 9 空格，未占满行空着即可）；支持终端尺寸（短/中/长/满）、组内排序（数量/名称/模组）、名称/`@mod` 搜索、单组与一键全部折叠/展开、驱动器槽位占用进度条与世界高亮定位。
-  - 存取交互：取物定向从被点击单元扣减；**存入仅作用于已展开的目标单元**——仅展开 1 栏时终端任意位置及背包 Shift 快捷存入均定向进入该栏，展开多栏时光标须移至对应展开单元区域才能存入，目标单元已满时直接不存入、绝不自动转移至其他单元。支持左/右键、Shift 快捷互转、Shift+滚轮单取/单存、中键创造克隆及流体容器装卸。
-  - 配方：`ME终端 + ME存储总线 + 运算处理器`（无序合成）。
+  - 贴图与模型已私有化至 `assets/ae_monitornet/`（`textures/gui/storage_unit_terminal.png`、`textures/part/storage_unit_terminal_front_*.png`、`textures/item/wireless_storage_unit_terminal.png`）。
+  - **补齐 ME 终端侧栏与跨模组兼容**：左侧工具栏支持排序依据（数量/名称/模组）、排序方向（升序/降序）、类型筛选（全部/物品/流体及扩展 `AEKeyType`）、终端搜索设置子界面（联动 AE2 搜索记忆、自动聚焦及 JEI/EMI/REI 外部搜索同步）、终端尺寸（短/中/长/满）及全部折叠/展开；右侧支持有线版 5 格**视角元件（View Cell）**过滤、无线版**升级卡（能量卡 / 量子桥接卡）**及背包**网络工具箱（Toolbox）**；覆写 `AEBaseScreen#getStackUnderMouse` 原生兼容 JEI/EMI/REI 悬停查配方与加书签。
+  - **分组标题行配置按钮（定位按钮左侧）**：对同维度已加载区块内的 AE2 原生及标准 AE2 体系存储单元（驱动器、ME 箱子、存储总线、扩展驱动器/总线等）左键直接远程打开其 UI，Shift+左键打开内嵌优先级编辑子界面；对 NeoECO 等特殊多方块存储或跨维度/超视距单元自动安全降级为内嵌优先级编辑，不触发 8 格距离闪退或客户端未加载宿主异常。
+  - **严格定向存入与满行空格**：展开单元每行固定显示完整 9 格（空单元保留 1 行 9 空格）；仅已展开单元可存入——单栏展开时任意位置（含背包 Shift 快捷存入）定向进入该栏，多栏展开时光标须移至对应区域，存满绝不溢出至其他单元。
+  - **无线版与 AE2WTLib 通用无线终端（WUT）集成**：支持安全终端链接、能量卡扩容及并入无线通用终端（含轮盘切换与热键切换）。
+
+### 修复
+
+- **修复无线ME存储监控终端安装 AE2WTLib 后名称显示为「空气（Air）」及界面标题未随无线/自定义名更新的问题**：`ae2wtlib_api` 的物品注册回调早于本模组 `DeferredRegister` 执行时提前触发 `Item#getDescriptionId()` 导致缓存了默认键 `item.minecraft.air`，现显式固定翻译键并同步更新终端 `dialog_title`。
 
 ## 1.3.4b — 1.21.1 / NeoForge
 

@@ -24,8 +24,8 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 @EventBusSubscriber(modid = AeMonitorNet.MODID, bus = Bus.MOD)
 public final class MonitorNetNetwork {
 
-    /** 协议版本：2.0.0a 新增存储单元终端双向载荷，协议号升至 "3"。 */
-    private static final String PROTOCOL_VERSION = "3";
+    /** 协议版本：新增存储单元远程配置/优先级动作与快照能力位，协议号升至 "4"。 */
+    private static final String PROTOCOL_VERSION = "4";
 
     private static Consumer<TerminalRowsPacket> clientHandler = message -> {
     };

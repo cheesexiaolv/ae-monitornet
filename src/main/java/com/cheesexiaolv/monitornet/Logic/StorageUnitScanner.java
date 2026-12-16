@@ -12,23 +12,32 @@ import javax.annotation.Nullable;
 import com.cheesexiaolv.monitornet.network.StorageUnitSnapshot;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.Nameable;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
 import appeng.api.config.Actionable;
 import appeng.api.implementations.blockentities.IChestOrDrive;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.security.IActionSource;
-import appeng.api.parts.IPart;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.IStorageMounts;
 import appeng.api.storage.IStorageProvider;
 import appeng.api.storage.MEStorage;
 import appeng.api.storage.cells.CellState;
+import appeng.block.AEBaseEntityBlock;
+import appeng.blockentity.AEBaseBlockEntity;
+import appeng.blockentity.storage.DriveBlockEntity;
+import appeng.blockentity.storage.MEChestBlockEntity;
 import appeng.helpers.IPriorityHost;
 import appeng.parts.AEBasePart;
 import appeng.parts.storagebus.StorageBusPart;
@@ -42,7 +51,8 @@ import appeng.parts.storagebus.StorageBusPart;
  *   <li>规避高版本各类无限盘、大宗盘、末影盘、NeoECO 多方块存储等非标元件实现差异；</li>
  *   <li>纯只读调用 {@link IStorageProvider#mountInventories(IStorageMounts)} 与
  *       {@link MEStorage#getAvailableStacks(KeyCounter)}，不触发区块加载、不改写 NBT；</li>
- *   <li>同一单元内对 {@link MEStorage} 实例做引用去重，并对单包条目数设上限防止超大外部容器爆包。</li>
+ *   <li>远程打开原生配置 UI 仅对 AE2 原生及标准 AE2 体系存储单元开放（{@link AEBaseMenu#stillValid}
+ *       无 8 格距离限制），NeoECO 等第三方特殊多方块存储不强开方块 UI，避免距离校验闪退或子方块误触。</li>
  * </ul>
  */
 public final class StorageUnitScanner {
@@ -63,9 +73,12 @@ public final class StorageUnitScanner {
     private StorageUnitScanner() {
     }
 
-    /** 服务端持有的活体存储单元（供定向从该单元安全取物与定位使用）。 */
+    /** 服务端持有的活体存储单元（供定向存取、世界定位及远程打开配置/修改优先级使用）。 */
     public static final class DiscoveredUnit {
         public final IGridNode node;
+        public final Object owner;
+        @Nullable
+        public final BlockEntity blockEntity;
         @Nullable
         public final AEKey icon;
         public final String title;
@@ -76,13 +89,18 @@ public final class StorageUnitScanner {
         public final int usedSlots;
         public final int totalSlots;
         public final int fullnessState;
+        public final boolean canOpenUi;
+        public final boolean canEditPriority;
         private final List<MEStorage> storages;
         private final MEStorage compositeView;
 
-        DiscoveredUnit(IGridNode node, @Nullable AEKey icon, String title, BlockPos pos, String dimension,
+        DiscoveredUnit(IGridNode node, Object owner, @Nullable BlockEntity blockEntity,
+                @Nullable AEKey icon, String title, BlockPos pos, String dimension,
                 boolean hasPos, int priority, int usedSlots, int totalSlots, int fullnessState,
-                List<MEStorage> storages) {
+                boolean canOpenUi, boolean canEditPriority, List<MEStorage> storages) {
             this.node = node;
+            this.owner = owner;
+            this.blockEntity = blockEntity;
             this.icon = icon;
             this.title = title;
             this.pos = pos;
@@ -92,6 +110,8 @@ public final class StorageUnitScanner {
             this.usedSlots = usedSlots;
             this.totalSlots = totalSlots;
             this.fullnessState = fullnessState;
+            this.canOpenUi = canOpenUi;
+            this.canEditPriority = canEditPriority;
             this.storages = storages;
             this.compositeView = new UnitCompositeStorage(storages, Component.literal(title));
         }
@@ -99,6 +119,56 @@ public final class StorageUnitScanner {
         /** 该存储单元对应的复合 {@link MEStorage} 视图（仅封装已挂载实例，遵守原权限与电力扣减）。 */
         public MEStorage storage() {
             return this.compositeView;
+        }
+
+        /**
+         * 远程打开 AE2 原生 / AE2 体系存储单元的配置界面。
+         *
+         * <p>要求目标方块处于玩家同维度且位于该客户端已追踪区块内（{@code MenuTypeBuilder} 在客户端通过
+         * {@code BlockEntityLocator}/{@code PartLocator} 定位宿主，客户端未加载区块时会抛异常关菜单）。
+         */
+        public boolean openRemoteUi(ServerPlayer player) {
+            if (!this.canOpenUi || this.blockEntity == null || this.blockEntity.isRemoved()) {
+                return false;
+            }
+            if (this.blockEntity.getLevel() != player.level()) {
+                return false;
+            }
+            BlockPos targetPos = this.blockEntity.getBlockPos();
+            if (!player.getChunkTrackingView().contains(new ChunkPos(targetPos))) {
+                return false;
+            }
+            try {
+                if (this.owner instanceof DriveBlockEntity drive) {
+                    drive.openMenu(player);
+                    return true;
+                }
+                if (this.owner instanceof MEChestBlockEntity chest) {
+                    chest.openCellInventoryMenu(player);
+                    return true;
+                }
+                if (this.owner instanceof AEBasePart part) {
+                    return part.onUseWithoutItem(player, Vec3.atCenterOf(targetPos));
+                }
+                if (this.owner instanceof AEBaseBlockEntity) {
+                    var hit = new BlockHitResult(Vec3.atCenterOf(targetPos), Direction.NORTH, targetPos, false);
+                    return this.blockEntity.getBlockState()
+                            .useWithoutItem(player.level(), player, hit)
+                            .consumesAction();
+                }
+            } catch (RuntimeException ignored) {
+                return false;
+            }
+            return false;
+        }
+
+        /** 远程修改该存储单元的优先级。 */
+        public boolean setPriority(int newPriority) {
+            if (this.owner instanceof IPriorityHost prioHost) {
+                prioHost.setPriority(newPriority);
+                return true;
+            }
+            return false;
         }
 
         public StorageUnitSnapshot.Unit toSnapshot(int unitId, boolean collapsed, boolean includeEntries,
@@ -119,7 +189,7 @@ public final class StorageUnitScanner {
                 return new StorageUnitSnapshot.Unit(
                         unitId, this.icon, this.title, this.pos, this.dimension, this.hasPos,
                         this.priority, this.usedSlots, this.totalSlots, this.fullnessState,
-                        totalTypes, collapsed, truncated, List.of());
+                        totalTypes, collapsed, truncated, this.canOpenUi, this.canEditPriority, List.of());
             }
 
             int cap = Math.min(MAX_ENTRIES_PER_UNIT, remainingBudget);
@@ -138,7 +208,7 @@ public final class StorageUnitScanner {
             return new StorageUnitSnapshot.Unit(
                     unitId, this.icon, this.title, this.pos, this.dimension, this.hasPos,
                     this.priority, this.usedSlots, this.totalSlots, this.fullnessState,
-                    all.size(), collapsed, truncated, sliced);
+                    all.size(), collapsed, truncated, this.canOpenUi, this.canEditPriority, sliced);
         }
     }
 
@@ -158,12 +228,10 @@ public final class StorageUnitScanner {
             try {
                 provider.mountInventories(collector);
             } catch (RuntimeException ignored) {
-                // 第三方异常存储节点降级跳过，不拖垮终端打开
                 continue;
             }
 
             Object owner = node.getOwner();
-            // 空驱动器（0 张盘）也保留显示组头，方便玩家一眼看到空驱动器；无目标的悬空存储总线若无挂载则跳过
             boolean isDriveOrChest = owner instanceof IChestOrDrive;
             if (collector.storages.isEmpty() && !isDriveOrChest) {
                 continue;
@@ -176,10 +244,12 @@ public final class StorageUnitScanner {
             Level level = hasPos ? be.getLevel() : null;
             String dimension = level != null ? level.dimension().location().toString() : "";
 
+            boolean canEditPriority = owner instanceof IPriorityHost;
             int priority = owner instanceof IPriorityHost prioHost
                     ? prioHost.getPriority()
                     : collector.highestPriority;
 
+            boolean canOpenUi = isSafeAe2StorageUnitUi(owner, be);
             String title = resolveTitle(owner, icon);
             int usedSlots = collector.storages.size();
             int totalSlots = 0;
@@ -203,13 +273,29 @@ public final class StorageUnitScanner {
             }
 
             result.add(new DiscoveredUnit(
-                    node, icon, title, pos, dimension, hasPos,
+                    node, owner, be, icon, title, pos, dimension, hasPos,
                     priority, usedSlots, totalSlots, fullnessState,
-                    List.copyOf(collector.storages)));
+                    canOpenUi, canEditPriority, List.copyOf(collector.storages)));
         }
 
         result.sort(UNIT_ORDER);
         return result;
+    }
+
+    /**
+     * 仅对 AE2 原生及标准 AE2 体系（{@code AEBasePart} / 不实现原版 {@code Container} 距离限制的
+     * {@code AEBaseEntityBlock}）存储单元放行远程打开 UI；NeoECO 等第三方特殊多方块存储返回 {@code false}。
+     */
+    private static boolean isSafeAe2StorageUnitUi(Object owner, @Nullable BlockEntity be) {
+        if (be == null || be.getLevel() == null || be.isRemoved()) {
+            return false;
+        }
+        if (owner instanceof DriveBlockEntity || owner instanceof MEChestBlockEntity || owner instanceof AEBasePart) {
+            return true;
+        }
+        return owner instanceof AEBaseBlockEntity
+                && !(owner instanceof Container)
+                && be.getBlockState().getBlock() instanceof AEBaseEntityBlock<?>;
     }
 
     @Nullable

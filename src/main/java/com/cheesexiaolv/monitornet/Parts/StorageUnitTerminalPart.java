@@ -1,5 +1,7 @@
 package com.cheesexiaolv.monitornet.Parts;
 
+import java.util.List;
+
 import com.cheesexiaolv.monitornet.AeMonitorNet;
 import com.cheesexiaolv.monitornet.Logic.TerminalSettingsNbt;
 import com.cheesexiaolv.monitornet.menu.StorageUnitTerminalMenu;
@@ -12,23 +14,31 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
+import appeng.api.implementations.blockentities.IViewCellStorage;
+import appeng.api.inventories.InternalInventory;
 import appeng.api.parts.IPartItem;
 import appeng.api.parts.IPartModel;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocators;
 import appeng.parts.PartModel;
 import appeng.parts.reporting.AbstractDisplayPart;
+import appeng.util.inv.AppEngInternalInventory;
+import appeng.util.inv.InternalInventoryHost;
 
 /**
  * ME 存储单元终端（线缆面板部件）。
  *
  * <p>按网络中的存储挂载单元（驱动器、ME 箱子、存储总线、多方块存储等 {@code IStorageProvider}）
- * 分组展示存储内容，并支持与原版 ME 终端一致的直接存取物品与装卸流体容器操作。
+ * 分组展示存储内容，支持定向存取、5 格视角元件过滤及远程配置/优先级调整。
  */
-public class StorageUnitTerminalPart extends AbstractDisplayPart {
+public class StorageUnitTerminalPart extends AbstractDisplayPart
+        implements IStorageUnitTerminalHost, IViewCellStorage, InternalInventoryHost {
 
     private static final String KEY_STYLE = "ae_monitornetStyle";
     private static final String KEY_SORT = "ae_monitornetSort";
+    private static final String KEY_SORT_DIR = "ae_monitornetSortDir";
+    private static final String KEY_TYPE_FILTER = "ae_monitornetTypeFilter";
+    private static final String KEY_VIEW_CELL = "viewCell";
 
     public static final ResourceLocation MODEL_OFF =
             ResourceLocation.fromNamespaceAndPath(AeMonitorNet.MODID, "part/storage_unit_terminal_off");
@@ -40,8 +50,11 @@ public class StorageUnitTerminalPart extends AbstractDisplayPart {
     public static final IPartModel MODELS_HAS_CHANNEL =
             new PartModel(MODEL_BASE, MODEL_ON, MODEL_STATUS_HAS_CHANNEL);
 
+    private final AppEngInternalInventory viewCells = new AppEngInternalInventory(this, 5);
     private int terminalStyle = TerminalSettingsNbt.DEFAULT_STYLE;
     private int sortOrder = 0;
+    private int sortDir = 0;
+    private String typeFilter = "";
 
     public StorageUnitTerminalPart(IPartItem<?> partItem) {
         super(partItem, true);
@@ -72,21 +85,82 @@ public class StorageUnitTerminalPart extends AbstractDisplayPart {
         return this.selectModel(MODELS_OFF, MODELS_ON, MODELS_HAS_CHANNEL);
     }
 
+    @Override
+    public void addAdditionalDrops(List<ItemStack> drops, boolean wrenched) {
+        super.addAdditionalDrops(drops, wrenched);
+        for (ItemStack stack : this.viewCells) {
+            if (!stack.isEmpty()) {
+                drops.add(stack);
+            }
+        }
+    }
+
+    @Override
+    public void clearContent() {
+        super.clearContent();
+        this.viewCells.clear();
+    }
+
+    @Override
+    public InternalInventory getViewCellStorage() {
+        return this.viewCells;
+    }
+
+    @Override
+    public void saveChangedInventory(AppEngInternalInventory inv) {
+        if (getHost() != null) {
+            getHost().markForSave();
+        }
+    }
+
+    @Override
+    public void onChangeInventory(AppEngInternalInventory inv, int slot) {
+        if (getHost() != null) {
+            getHost().markForSave();
+        }
+    }
+
+    @Override
     public int getTerminalStyle() {
         return this.terminalStyle;
     }
 
+    @Override
     public void setTerminalStyle(int styleOrdinal) {
         this.terminalStyle = Math.max(0, Math.min(3, styleOrdinal));
         markDirty();
     }
 
+    @Override
     public int getSortOrder() {
         return this.sortOrder;
     }
 
+    @Override
     public void setSortOrder(int sortOrdinal) {
         this.sortOrder = Math.max(0, Math.min(2, sortOrdinal));
+        markDirty();
+    }
+
+    @Override
+    public int getSortDir() {
+        return this.sortDir;
+    }
+
+    @Override
+    public void setSortDir(int sortDirOrdinal) {
+        this.sortDir = sortDirOrdinal == 1 ? 1 : 0;
+        markDirty();
+    }
+
+    @Override
+    public String getTypeFilter() {
+        return this.typeFilter;
+    }
+
+    @Override
+    public void setTypeFilter(String keyTypeId) {
+        this.typeFilter = keyTypeId == null ? "" : keyTypeId;
         markDirty();
     }
 
@@ -102,6 +176,13 @@ public class StorageUnitTerminalPart extends AbstractDisplayPart {
         super.writeToNBT(data, registries);
         data.putInt(KEY_STYLE, this.terminalStyle);
         data.putInt(KEY_SORT, this.sortOrder);
+        data.putInt(KEY_SORT_DIR, this.sortDir);
+        if (!this.typeFilter.isEmpty()) {
+            data.putString(KEY_TYPE_FILTER, this.typeFilter);
+        } else {
+            data.remove(KEY_TYPE_FILTER);
+        }
+        this.viewCells.writeToNBT(data, KEY_VIEW_CELL, registries);
     }
 
     @Override
@@ -113,5 +194,10 @@ public class StorageUnitTerminalPart extends AbstractDisplayPart {
         if (data.contains(KEY_SORT)) {
             this.sortOrder = Math.max(0, Math.min(2, data.getInt(KEY_SORT)));
         }
+        if (data.contains(KEY_SORT_DIR)) {
+            this.sortDir = data.getInt(KEY_SORT_DIR) == 1 ? 1 : 0;
+        }
+        this.typeFilter = data.contains(KEY_TYPE_FILTER) ? data.getString(KEY_TYPE_FILTER) : "";
+        this.viewCells.readFromNBT(data, KEY_VIEW_CELL, registries);
     }
 }

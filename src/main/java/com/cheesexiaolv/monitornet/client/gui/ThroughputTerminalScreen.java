@@ -732,21 +732,6 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
         if (!this.title.getString().isEmpty()) {
             this.setTextContent("dialog_title", this.title);
         }
-        if (this.menu.terminalStyle != this.lastSyncedStyle) {
-            this.lastSyncedStyle = this.menu.terminalStyle;
-            if (this.styleOverride < 0 || this.styleOverride == this.menu.terminalStyle) {
-                this.styleOverride = -1;
-                this.styleButton.set(currentStyle());
-                if (computeVisibleRows() != this.visibleRows) {
-                    reinitialize();
-                    return;
-                }
-            }
-        }
-        if (this.styleOverride >= 0 && this.styleOverride == this.menu.terminalStyle) {
-            this.styleOverride = -1;
-            this.styleButton.set(currentStyle());
-        }
         this.windows.removeIf(window -> indexOf(window.rowId) < 0);
 
         if (this.menu.rowCount != this.lastRowCount) {

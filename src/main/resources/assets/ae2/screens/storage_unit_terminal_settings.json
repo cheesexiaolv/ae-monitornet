@@ -1,0 +1,66 @@
+{
+  "$schema": "schema.json",
+  "includes": ["common/common.json"],
+  "generatedBackground": {
+    "width": 200,
+    "height": 128
+  },
+  "text": {
+    "dialog_title": {
+      "position": {
+        "left": 8,
+        "top": 7
+      },
+      "text": {
+        "translate": "gui.ae2.TerminalSettingsTitle"
+      }
+    },
+    "search_settings_title": {
+      "position": {
+        "left": 8,
+        "top": 24
+      },
+      "text": {
+        "translate": "gui.ae2.SearchSettingsTitle"
+      }
+    }
+  },
+  "widgets": {
+    "back": {
+      "left": 176,
+      "top": -5,
+      "width": 20,
+      "height": 20
+    },
+    "useInternalSearchRadio": {
+      "left": 10,
+      "top": 38,
+      "width": 75
+    },
+    "useExternalSearchRadio": {
+      "left": 95,
+      "top": 38,
+      "width": 75
+    },
+    "rememberCheckbox": {
+      "left": 10,
+      "top": 58,
+      "width": 175
+    },
+    "autoFocusCheckbox": {
+      "left": 10,
+      "top": 74,
+      "width": 175
+    },
+    "syncWithExternalCheckbox": {
+      "left": 10,
+      "top": 90,
+      "width": 175
+    },
+    "clearExternalCheckbox": {
+      "left": 10,
+      "top": 58,
+      "width": 175
+    }
+  }
+}

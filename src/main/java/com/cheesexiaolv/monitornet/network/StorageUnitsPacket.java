@@ -48,6 +48,8 @@ public record StorageUnitsPacket(List<StorageUnitSnapshot.Unit> units) implement
             buf.writeVarInt(unit.totalTypes());
             buf.writeBoolean(unit.collapsed());
             buf.writeBoolean(unit.truncated());
+            buf.writeBoolean(unit.canOpenUi());
+            buf.writeBoolean(unit.canEditPriority());
             buf.writeVarInt(unit.entries().size());
             for (var entry : unit.entries()) {
                 AEKey.writeKey(buf, entry.key());
@@ -73,6 +75,8 @@ public record StorageUnitsPacket(List<StorageUnitSnapshot.Unit> units) implement
             int totalTypes = buf.readVarInt();
             boolean collapsed = buf.readBoolean();
             boolean truncated = buf.readBoolean();
+            boolean canOpenUi = buf.readBoolean();
+            boolean canEditPriority = buf.readBoolean();
             int entryCount = buf.readVarInt();
             List<StorageUnitSnapshot.Entry> entries = new ArrayList<>(entryCount);
             for (int e = 0; e < entryCount; e++) {
@@ -83,7 +87,7 @@ public record StorageUnitsPacket(List<StorageUnitSnapshot.Unit> units) implement
             units.add(new StorageUnitSnapshot.Unit(
                     unitId, icon, title, pos, dimension, hasPos,
                     priority, usedSlots, totalSlots, fullnessState, totalTypes,
-                    collapsed, truncated, List.copyOf(entries)));
+                    collapsed, truncated, canOpenUi, canEditPriority, List.copyOf(entries)));
         }
         return new StorageUnitsPacket(List.copyOf(units));
     }

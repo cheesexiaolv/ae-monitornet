@@ -1,6 +1,8 @@
 package com.cheesexiaolv.monitornet.menu;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -11,6 +13,7 @@ import javax.annotation.Nullable;
 
 import com.cheesexiaolv.monitornet.Logic.StorageUnitScanner;
 import com.cheesexiaolv.monitornet.Logic.TerminalSettingsNbt;
+import com.cheesexiaolv.monitornet.Parts.IStorageUnitTerminalHost;
 import com.cheesexiaolv.monitornet.Parts.StorageUnitTerminalPart;
 import com.cheesexiaolv.monitornet.network.MonitorNetNetwork;
 import com.cheesexiaolv.monitornet.network.StorageUnitActionPacket;
@@ -30,6 +33,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import appeng.api.config.Actionable;
+import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.energy.IEnergyService;
@@ -41,22 +45,14 @@ import appeng.api.storage.MEStorage;
 import appeng.api.storage.StorageHelper;
 import appeng.menu.AEBaseMenu;
 import appeng.menu.SlotSemantics;
+import appeng.menu.ToolboxMenu;
 import appeng.menu.guisync.GuiSync;
 import appeng.menu.implementations.MenuTypeBuilder;
+import appeng.menu.slot.RestrictedInputSlot;
 import appeng.util.Platform;
 
 /**
- * ME 存储单元终端的服务端菜单。
- *
- * <ul>
- *   <li>按网络中的 {@code IStorageProvider} 节点枚举存储单元，分配稳定 {@code unitId} 并按需同步内容；</li>
- *   <li><b>取物</b>：直接针对被点击的存储单元已挂载 {@link MEStorage} 执行 {@link StorageHelper#poweredExtraction}
- *       （扣网络电、守该单元读写权限，点哪个单元就从哪个单元扣减）；</li>
- *   <li><b>存物 / Shift 快捷存入</b>：仅允许定向存入已展开的目标存储单元，调用该单元的
- *       {@link StorageHelper#poweredInsert}；目标单元存满或拒收时直接不存入，绝不自动转移至其他单元；</li>
- *   <li>支持手持桶/流体罐装取流体或向目标单元倾倒流体（复用 {@link AEBaseMenu#handleFillingHeldItem} /
- *       {@link AEBaseMenu#handleEmptyHeldItem}）。</li>
- * </ul>
+ * ME 存储单元终端（有线与无线共用）的服务端菜单。
  */
 public class StorageUnitTerminalMenu extends AEBaseMenu {
 
@@ -76,12 +72,18 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
     public int sortOrder = 0;
     @GuiSync(3)
     public boolean networkAvailable = true;
+    @GuiSync(4)
+    public int sortDir = 0;
+    @GuiSync(5)
+    public String typeFilter = "";
 
-    private final StorageUnitTerminalPart part;
+    private final IStorageUnitTerminalHost settingsHost;
+    private final ToolboxMenu toolbox;
+    private final List<RestrictedInputSlot> viewCellSlots;
 
     // ---- 服务端状态 ----
     private final Map<IGridNode, Integer> nodeIds = new IdentityHashMap<>();
-    private final Map<Integer, StorageUnitScanner.DiscoveredUnit> activeUnits = new java.util.HashMap<>();
+    private final Map<Integer, StorageUnitScanner.DiscoveredUnit> activeUnits = new HashMap<>();
     private final Set<Integer> collapsedIds = new HashSet<>();
     private int nextUnitId = 1;
     private boolean searchActive;
@@ -95,21 +97,60 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
     private int clientRevision;
 
     public StorageUnitTerminalMenu(int id, Inventory playerInventory, StorageUnitTerminalPart part) {
-        super(TYPE, id, playerInventory, part);
-        this.part = part;
+        this(TYPE, id, playerInventory, part, part);
+    }
 
+    protected StorageUnitTerminalMenu(MenuType<?> menuType, int id, Inventory playerInventory,
+            Object host, IStorageUnitTerminalHost settingsHost) {
+        super(menuType, id, playerInventory, host);
+        this.settingsHost = settingsHost;
+
+        InternalInventory viewCellInv = settingsHost.getViewCellStorage();
+        if (viewCellInv != null) {
+            var slots = new ArrayList<RestrictedInputSlot>(viewCellInv.size());
+            for (int i = 0; i < viewCellInv.size(); i++) {
+                var slot = new RestrictedInputSlot(RestrictedInputSlot.PlacableItemType.VIEW_CELL, viewCellInv, i);
+                this.addSlot(slot, SlotSemantics.VIEW_CELL);
+                slots.add(slot);
+            }
+            this.viewCellSlots = Collections.unmodifiableList(slots);
+        } else {
+            this.viewCellSlots = List.of();
+        }
+
+        this.toolbox = new ToolboxMenu(this);
         createPlayerInventorySlots(playerInventory);
 
         registerClientAction("setTerminalStyle", Integer.class, this::setTerminalStyle);
         registerClientAction("setSortOrder", Integer.class, this::setSortOrder);
+        registerClientAction("setSortDir", Integer.class, this::setSortDir);
+        registerClientAction("setTypeFilter", String.class, this::setTypeFilter);
 
-        this.terminalStyle = part.getTerminalStyle();
-        this.sortOrder = part.getSortOrder();
+        this.terminalStyle = settingsHost.getTerminalStyle();
+        this.sortOrder = settingsHost.getSortOrder();
+        this.sortDir = settingsHost.getSortDir();
+        this.typeFilter = settingsHost.getTypeFilter();
+    }
+
+    public ToolboxMenu getToolbox() {
+        return this.toolbox;
+    }
+
+    public List<ItemStack> getViewCells() {
+        if (this.viewCellSlots.isEmpty()) {
+            return List.of();
+        }
+        List<ItemStack> result = new ArrayList<>(this.viewCellSlots.size());
+        for (RestrictedInputSlot slot : this.viewCellSlots) {
+            result.add(slot.getItem());
+        }
+        return result;
     }
 
     @Override
     public void broadcastChanges() {
-        if (isClientSide()) {
+        this.toolbox.tick();
+        if (!isValidMenu() || isClientSide()) {
             return;
         }
 
@@ -137,7 +178,7 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
             snapshots = List.of();
         } else {
             List<StorageUnitScanner.DiscoveredUnit> discovered = StorageUnitScanner.discover(grid);
-            Set<IGridNode> aliveNodes = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+            Set<IGridNode> aliveNodes = Collections.newSetFromMap(new IdentityHashMap<>());
             for (var unit : discovered) {
                 aliveNodes.add(unit.node);
             }
@@ -163,7 +204,7 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
     }
 
     // ------------------------------------------------------------------
-    // 玩家背包 Shift+点击快捷存入（仅当恰好只有一个存储单元展开时定向存入该单元）
+    // 玩家背包 Shift+点击快捷存入（视角元件优先进 VIEW_CELL 槽；普通物品仅在唯一展开栏时定向存入）
     // ------------------------------------------------------------------
 
     @Override
@@ -171,6 +212,14 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
         IGrid grid = getGrid();
         if (grid == null || input.isEmpty()) {
             return super.transferStackToMenu(input);
+        }
+        // 若有空余视角元件槽且点的是视角元件，交回 AEBaseMenu 的标准槽位移动逻辑插入视角元件槽
+        if (!this.viewCellSlots.isEmpty()) {
+            for (RestrictedInputSlot vcSlot : this.viewCellSlots) {
+                if (!vcSlot.hasItem() && vcSlot.mayPlace(input)) {
+                    return 0;
+                }
+            }
         }
         var targetUnit = findSoleExpandedUnit();
         if (targetUnit == null) {
@@ -225,6 +274,23 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
             if (unit != null && unit.hasPos) {
                 MonitorNetNetwork.sendToPlayer(player,
                         TerminalRowsPacket.highlight(unitId, unit.pos, unit.dimension, LOCATE_HIGHLIGHT_TICKS));
+            }
+            return;
+        }
+
+        if (action == StorageUnitActionPacket.ACTION_OPEN_UNIT_UI) {
+            var unit = this.activeUnits.get(unitId);
+            if (unit != null) {
+                unit.openRemoteUi(player);
+            }
+            return;
+        }
+
+        if (action == StorageUnitActionPacket.ACTION_SET_PRIORITY) {
+            var unit = this.activeUnits.get(unitId);
+            if (unit != null && unit.setPriority(packet.arg())) {
+                this.dirtyImmediate = true;
+                broadcastChanges();
             }
             return;
         }
@@ -396,7 +462,6 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
         destinations.addAll(getSlots(SlotSemantics.PLAYER_HOTBAR));
         destinations.addAll(getSlots(SlotSemantics.PLAYER_INVENTORY));
 
-        // 第一轮先叠进已有同类物品槽，第二轮再进空槽（与原版 Shift 取物体验一致）
         int remaining = (int) simulated;
         for (int pass = 0; pass < 2 && remaining > 0; pass++) {
             for (Slot slot : destinations) {
@@ -473,14 +538,26 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
 
     private void setTerminalStyle(Integer styleOrdinal) {
         int value = styleOrdinal == null ? TerminalSettingsNbt.DEFAULT_STYLE : styleOrdinal;
-        this.part.setTerminalStyle(value);
-        this.terminalStyle = this.part.getTerminalStyle();
+        this.settingsHost.setTerminalStyle(value);
+        this.terminalStyle = this.settingsHost.getTerminalStyle();
     }
 
     private void setSortOrder(Integer sortOrdinal) {
         int value = sortOrdinal == null ? 0 : sortOrdinal;
-        this.part.setSortOrder(value);
-        this.sortOrder = this.part.getSortOrder();
+        this.settingsHost.setSortOrder(value);
+        this.sortOrder = this.settingsHost.getSortOrder();
+    }
+
+    private void setSortDir(Integer sortDirOrdinal) {
+        int value = sortDirOrdinal == null ? 0 : sortDirOrdinal;
+        this.settingsHost.setSortDir(value);
+        this.sortDir = this.settingsHost.getSortDir();
+    }
+
+    private void setTypeFilter(String keyTypeId) {
+        String value = keyTypeId == null ? "" : keyTypeId;
+        this.settingsHost.setTypeFilter(value);
+        this.typeFilter = this.settingsHost.getTypeFilter();
     }
 
     public void sendSetTerminalStyle(int styleOrdinal) {
@@ -489,6 +566,14 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
 
     public void sendSetSortOrder(int sortOrdinal) {
         sendClientAction("setSortOrder", sortOrdinal);
+    }
+
+    public void sendSetSortDir(int sortDirOrdinal) {
+        sendClientAction("setSortDir", sortDirOrdinal);
+    }
+
+    public void sendSetTypeFilter(String keyTypeId) {
+        sendClientAction("setTypeFilter", keyTypeId == null ? "" : keyTypeId);
     }
 
     public void applyUnitsPacket(StorageUnitsPacket message) {
