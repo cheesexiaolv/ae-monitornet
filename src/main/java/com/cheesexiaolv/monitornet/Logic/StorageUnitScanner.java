@@ -317,25 +317,24 @@ public final class StorageUnitScanner {
             customName = nameable.getCustomName();
         }
 
-        String base;
         if (customName != null) {
-            base = customName.getString();
-        } else if (icon != null) {
-            base = icon.getDisplayName().getString();
-        } else {
-            base = owner.getClass().getSimpleName();
+            return customName.getString();
         }
 
         if (owner instanceof StorageBusPart storageBus) {
             Component connected = storageBus.getConnectedToDescription();
             if (connected != null) {
                 String target = connected.getString();
-                if (!target.isEmpty() && !target.equals(base)) {
-                    return base + " · " + target;
+                if (!target.isEmpty()) {
+                    return target;
                 }
             }
         }
-        return base;
+
+        if (icon != null) {
+            return icon.getDisplayName().getString();
+        }
+        return owner.getClass().getSimpleName();
     }
 
     private static final class MountCollector implements IStorageMounts {

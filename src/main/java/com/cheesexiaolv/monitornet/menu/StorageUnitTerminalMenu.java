@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,13 +44,18 @@ import appeng.api.networking.security.IActionHost;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.AEKeyType;
+import appeng.api.stacks.AEKeyTypes;
+import appeng.api.storage.ISubMenuHost;
 import appeng.api.storage.MEStorage;
 import appeng.api.storage.StorageHelper;
+import appeng.api.util.KeyTypeSelection;
 import appeng.menu.AEBaseMenu;
 import appeng.menu.SlotSemantics;
 import appeng.menu.ToolboxMenu;
 import appeng.menu.guisync.GuiSync;
 import appeng.menu.implementations.MenuTypeBuilder;
+import appeng.menu.interfaces.KeyTypeSelectionMenu;
 import appeng.menu.locator.MenuHostLocator;
 import appeng.menu.slot.RestrictedInputSlot;
 import appeng.util.Platform;
@@ -57,7 +63,7 @@ import appeng.util.Platform;
 /**
  * ME 存储单元终端（有线与无线共用）的服务端菜单。
  */
-public class StorageUnitTerminalMenu extends AEBaseMenu {
+public class StorageUnitTerminalMenu extends AEBaseMenu implements KeyTypeSelectionMenu {
 
     /** 后台周期重扫间隔（10 tick = 0.5 秒；玩家交互后立即触发额外刷新）。 */
     private static final int SCAN_INTERVAL_TICKS = 10;
@@ -78,11 +84,15 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
     @GuiSync(4)
     public int sortDir = 0;
     @GuiSync(5)
-    public String typeFilter = "";
+    public KeyTypeSelectionMenu.SyncedKeyTypes searchKeyTypes = defaultAllKeyTypes();
     @GuiSync(6)
     public int activeCraftingJobs = -1;
+    @GuiSync(7)
+    public int unitSortOrder = 0;
 
     private final IStorageUnitTerminalHost settingsHost;
+    @Nullable
+    private final ISubMenuHost subMenuHost;
     private final ToolboxMenu toolbox;
     private final List<RestrictedInputSlot> viewCellSlots;
 
@@ -109,6 +119,7 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
             Object host, IStorageUnitTerminalHost settingsHost) {
         super(menuType, id, playerInventory, host);
         this.settingsHost = settingsHost;
+        this.subMenuHost = host instanceof ISubMenuHost smh ? smh : null;
 
         InternalInventory viewCellInv = settingsHost.getViewCellStorage();
         if (viewCellInv != null) {
@@ -129,12 +140,21 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
         registerClientAction("setTerminalStyle", Integer.class, this::setTerminalStyle);
         registerClientAction("setSortOrder", Integer.class, this::setSortOrder);
         registerClientAction("setSortDir", Integer.class, this::setSortDir);
-        registerClientAction("setTypeFilter", String.class, this::setTypeFilter);
+        registerClientAction("setUnitSortOrder", Integer.class, this::setUnitSortOrder);
 
         this.terminalStyle = settingsHost.getTerminalStyle();
         this.sortOrder = settingsHost.getSortOrder();
         this.sortDir = settingsHost.getSortDir();
-        this.typeFilter = settingsHost.getTypeFilter();
+        this.unitSortOrder = settingsHost.getUnitSortOrder();
+        if (!isClientSide()) {
+            this.searchKeyTypes = new KeyTypeSelectionMenu.SyncedKeyTypes(
+                    settingsHost.getKeyTypeSelection().enabled());
+        }
+    }
+
+    @Nullable
+    public ISubMenuHost getSubMenuHost() {
+        return this.subMenuHost;
     }
 
     public ToolboxMenu getToolbox() {
@@ -179,6 +199,8 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
             refreshAndPush(grid);
         }
 
+        this.searchKeyTypes = new KeyTypeSelectionMenu.SyncedKeyTypes(
+                this.settingsHost.getKeyTypeSelection().enabled());
         super.broadcastChanges();
     }
 
@@ -297,8 +319,12 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
         if (action == StorageUnitActionPacket.ACTION_OPEN_UNIT_UI) {
             var unit = this.activeUnits.get(unitId);
             MenuHostLocator returnLocator = this.getLocator();
-            if (unit != null && unit.openRemoteUi(player) && returnLocator != null && player.containerMenu != this) {
+            if (unit != null && returnLocator != null) {
                 RemoteReturnTracker.remember(player, returnMenuType(), returnLocator);
+                boolean opened = unit.openRemoteUi(player);
+                if (!opened || player.containerMenu == this) {
+                    RemoteReturnTracker.clear(player);
+                }
             }
             return;
         }
@@ -571,10 +597,10 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
         this.sortDir = this.settingsHost.getSortDir();
     }
 
-    private void setTypeFilter(String keyTypeId) {
-        String value = keyTypeId == null ? "" : keyTypeId;
-        this.settingsHost.setTypeFilter(value);
-        this.typeFilter = this.settingsHost.getTypeFilter();
+    private void setUnitSortOrder(Integer unitSortOrdinal) {
+        int value = unitSortOrdinal == null ? 0 : unitSortOrdinal;
+        this.settingsHost.setUnitSortOrder(value);
+        this.unitSortOrder = this.settingsHost.getUnitSortOrder();
     }
 
     public void sendSetTerminalStyle(int styleOrdinal) {
@@ -589,8 +615,26 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
         sendClientAction("setSortDir", sortDirOrdinal);
     }
 
-    public void sendSetTypeFilter(String keyTypeId) {
-        sendClientAction("setTypeFilter", keyTypeId == null ? "" : keyTypeId);
+    public void sendSetUnitSortOrder(int unitSortOrdinal) {
+        sendClientAction("setUnitSortOrder", unitSortOrdinal);
+    }
+
+    @Override
+    public KeyTypeSelection getServerKeyTypeSelection() {
+        return this.settingsHost.getKeyTypeSelection();
+    }
+
+    @Override
+    public KeyTypeSelectionMenu.SyncedKeyTypes getClientKeyTypeSelection() {
+        return this.searchKeyTypes;
+    }
+
+    private static KeyTypeSelectionMenu.SyncedKeyTypes defaultAllKeyTypes() {
+        Map<AEKeyType, Boolean> map = new LinkedHashMap<>();
+        for (AEKeyType keyType : AEKeyTypes.getAll()) {
+            map.put(keyType, Boolean.TRUE);
+        }
+        return new KeyTypeSelectionMenu.SyncedKeyTypes(map);
     }
 
     public void applyUnitsPacket(StorageUnitsPacket message) {

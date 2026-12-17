@@ -10,6 +10,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 
+import appeng.api.util.KeyTypeSelection;
+
 /**
  * 无线存储单元终端在物品 {@code CUSTOM_DATA} 上的设置存取实现。
  */
@@ -18,12 +20,14 @@ public final class WirelessStorageUnitSettings implements IStorageUnitTerminalHo
     private static final String KEY_STYLE = "ae_monitornetUnitStyle";
     private static final String KEY_SORT = "ae_monitornetUnitSort";
     private static final String KEY_SORT_DIR = "ae_monitornetUnitSortDir";
-    private static final String KEY_TYPE_FILTER = "ae_monitornetUnitTypeFilter";
+    private static final String KEY_UNIT_SORT = "ae_monitornetUnitGroupSort";
 
     private final ItemStack stack;
+    private final KeyTypeSelection keyTypeSelection;
 
     public WirelessStorageUnitSettings(ItemStack stack) {
         this.stack = stack;
+        this.keyTypeSelection = KeyTypeSelection.forStack(stack, keyType -> true);
     }
 
     @Override
@@ -68,22 +72,21 @@ public final class WirelessStorageUnitSettings implements IStorageUnitTerminalHo
     }
 
     @Override
-    public String getTypeFilter() {
+    public int getUnitSortOrder() {
         CustomData custom = this.stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
         CompoundTag tag = custom.getUnsafe();
-        return tag.contains(KEY_TYPE_FILTER) ? tag.getString(KEY_TYPE_FILTER) : "";
+        return tag.contains(KEY_UNIT_SORT) ? Math.max(0, Math.min(4, tag.getInt(KEY_UNIT_SORT))) : 0;
     }
 
     @Override
-    public void setTypeFilter(String keyTypeId) {
-        String val = keyTypeId == null ? "" : keyTypeId;
-        mutate(tag -> {
-            if (val.isEmpty()) {
-                tag.remove(KEY_TYPE_FILTER);
-            } else {
-                tag.putString(KEY_TYPE_FILTER, val);
-            }
-        });
+    public void setUnitSortOrder(int unitSortOrdinal) {
+        int clamped = Math.max(0, Math.min(4, unitSortOrdinal));
+        mutate(tag -> tag.putInt(KEY_UNIT_SORT, clamped));
+    }
+
+    @Override
+    public KeyTypeSelection getKeyTypeSelection() {
+        return this.keyTypeSelection;
     }
 
     private void mutate(Consumer<CompoundTag> edit) {

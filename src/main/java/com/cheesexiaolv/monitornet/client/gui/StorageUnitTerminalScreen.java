@@ -30,9 +30,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import appeng.api.behaviors.ContainerItemStrategies;
@@ -55,12 +53,14 @@ import appeng.client.gui.AEBaseScreen;
 import appeng.client.gui.AESubScreen;
 import appeng.client.gui.Icon;
 import appeng.client.gui.StackWithBounds;
+import appeng.client.gui.implementations.KeyTypeSelectionScreen;
 import appeng.client.gui.me.common.StackSizeRenderer;
 import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.widgets.AETextField;
 import appeng.client.gui.widgets.ActionButton;
 import appeng.client.gui.widgets.IconButton;
+import appeng.client.gui.widgets.KeyTypeSelectionButton;
 import appeng.client.gui.widgets.Scrollbar;
 import appeng.client.gui.widgets.SettingToggleButton;
 import appeng.client.gui.widgets.TabButton;
@@ -84,7 +84,10 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
 
     private static final ResourceLocation TEXTURE =
             ResourceLocation.fromNamespaceAndPath(AeMonitorNet.MODID, "textures/gui/storage_unit_terminal.png");
+    private static final ResourceLocation TOGGLE_ICON_SHEET =
+            ResourceLocation.fromNamespaceAndPath(AeMonitorNet.MODID, "textures/gui/unit_terminal_icons.png");
     private static final int TEX_SIZE = 256;
+    private static final int TOGGLE_ICON_SHEET_SIZE = 16;
 
     // ---- 与 AE2 PatternAccessTermScreen 一致的面板切块几何 ----
     private static final int GUI_WIDTH = 195;
@@ -105,15 +108,16 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
     private static final int V_INV_BOT = 107;
     private static final int V_FOOTER = 125;
 
-    // ---- 分组标题行内右侧按钮（14×14 复用 WidgetSprites）与状态条坐标（面板相对）----
+    // ---- 分组标题行内按钮（14×14 复用 WidgetSprites）与状态条坐标（面板相对）----
     private static final int BTN_SIZE = WidgetSprites.SHORT_W;
+    private static final int TOGGLE_BTN_LEFT = 8;
     private static final int LOCATE_BTN_LEFT = 155;
     private static final int LOCATE_BTN_RIGHT = LOCATE_BTN_LEFT + BTN_SIZE;
     private static final int CONFIG_BTN_LEFT = 140;
     private static final int BAR_WIDTH = 30;
     private static final int BAR_INNER_W = 28;
+    private static final int UNIT_SORT_MODES = 5;
 
-    private static final int COL_ARROW = 0xFF4B4B4B;
     private static final int COL_HEADER_HOVER = 0x24FFFFFF;
     private static final int COL_SLOT_HOVER = 0x80FFFFFF;
     private static final int COL_BAR_BORDER = 0xFF3A3A3A;
@@ -132,8 +136,8 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
     private final TabButton craftingStatusBtn;
     private final SettingToggleButton<SortOrder> sortButton;
     private final SettingToggleButton<SortDir> sortDirButton;
-    private final TypeFilterButton typeFilterButton;
     private final SettingToggleButton<TerminalStyle> styleButton;
+    private final UnitSortButton unitSortButton;
     private final CollapseAllButton collapseAllButton;
     private final boolean supportsViewCells;
 
@@ -149,13 +153,13 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
     private int styleOverride = -1;
     private int sortOverride = -1;
     private int sortDirOverride = -1;
-    @Nullable
-    private String typeFilterOverride;
+    private int unitSortOverride = -1;
     private int lastRevision = -1;
     private int lastSyncedStyle = -1;
     private int lastSyncedSort = -1;
     private int lastSyncedSortDir = -1;
-    private String lastSyncedTypeFilter = "";
+    private int lastSyncedUnitSort = -1;
+    private Map<AEKeyType, Boolean> lastSyncedKeyTypes = Map.of();
     private boolean lastSearchActive;
     private int expandedUnitCount;
     private int soleExpandedUnitId;
@@ -189,7 +193,7 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
             this.widgets.add("toolbox", new ToolboxPanel(style, menu.getToolbox().getName()));
         }
 
-        // 左侧工具栏：完整对齐 ME 终端（排序依据 / 排序方向 / 类型筛选 / 终端设置 / 终端风格 / 全部折叠）
+        // 左侧工具栏：完整对齐 ME 终端（排序依据 / 排序方向 / AE2 原生可见类型子窗口 / 终端设置 / 终端风格 / 存储单元排序 / 全部折叠）
         this.sortButton = this.addToLeftToolbar(new SettingToggleButton<>(
                 Settings.SORT_BY,
                 currentSortBy(),
@@ -199,10 +203,14 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
                 Settings.SORT_DIRECTION,
                 currentSortDir(),
                 this::toggleSortDir));
-        this.typeFilterButton = this.addToLeftToolbar(new TypeFilterButton());
+        if (AEKeyTypes.getAll().size() > 1 && menu.getSubMenuHost() != null) {
+            this.addToLeftToolbar(KeyTypeSelectionButton.create(
+                    this, menu.getSubMenuHost(), GuiText.ConfigureVisibleTypes.text()));
+        }
         this.addToLeftToolbar(new ActionButton(ActionItems.TERMINAL_SETTINGS, this::showSettings));
         this.styleButton = this.addToLeftToolbar(new SettingToggleButton<>(
                 Settings.TERMINAL_STYLE, currentStyle(), this::toggleTerminalStyle));
+        this.unitSortButton = this.addToLeftToolbar(new UnitSortButton());
         this.collapseAllButton = this.addToLeftToolbar(new CollapseAllButton());
 
         if ((menu.isReturnedFromSubScreen() || this.config.isRememberLastSearch())
@@ -251,6 +259,8 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
             if (!this.config.isUseExternalSearch()) {
                 setActiveSearchText(this.searchField.getValue());
             }
+        } else if (subScreen instanceof KeyTypeSelectionScreen<?, ?>) {
+            rebuildRows();
         }
     }
 
@@ -288,11 +298,9 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
         return ordinal == 1 ? SortDir.DESCENDING : SortDir.ASCENDING;
     }
 
-    private String currentTypeFilterId() {
-        if (this.typeFilterOverride != null) {
-            return this.typeFilterOverride;
-        }
-        return this.menu.typeFilter == null ? "" : this.menu.typeFilter;
+    private int currentUnitSortOrder() {
+        int raw = this.unitSortOverride >= 0 ? this.unitSortOverride : this.menu.unitSortOrder;
+        return Math.max(0, Math.min(UNIT_SORT_MODES - 1, raw));
     }
 
     private static int sortOrderToOrdinal(SortOrder order) {
@@ -329,23 +337,13 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
         rebuildRows();
     }
 
-    private void cycleTypeFilter(boolean backwards) {
-        List<String> options = new ArrayList<>();
-        options.add("");
-        for (AEKeyType keyType : AEKeyTypes.getAll()) {
-            options.add(keyType.getId().toString());
-        }
-        String cur = currentTypeFilterId();
-        int idx = options.indexOf(cur);
-        if (idx < 0) {
-            idx = 0;
-        }
-        int nextIdx = backwards
-                ? (idx - 1 + options.size()) % options.size()
-                : (idx + 1) % options.size();
-        String next = options.get(nextIdx);
-        this.typeFilterOverride = next;
-        this.menu.sendSetTypeFilter(next);
+    private void cycleUnitSort(boolean backwards) {
+        int cur = currentUnitSortOrder();
+        int next = backwards
+                ? (cur - 1 + UNIT_SORT_MODES) % UNIT_SORT_MODES
+                : (cur + 1) % UNIT_SORT_MODES;
+        this.unitSortOverride = next;
+        this.menu.sendSetUnitSortOrder(next);
         rebuildRows();
     }
 
@@ -428,12 +426,15 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
         boolean searching = !query.isEmpty();
         boolean modSearch = searching && query.startsWith("@") && query.length() > 1;
         String modQuery = modSearch ? query.substring(1) : "";
-        String typeFilterId = currentTypeFilterId();
-        boolean hasTypeFilter = !typeFilterId.isEmpty();
+        Map<AEKeyType, Boolean> keyTypeMap = this.menu.getClientKeyTypeSelection().keyTypes();
+        boolean hasTypeFilter = !keyTypeMap.isEmpty() && keyTypeMap.values().contains(Boolean.FALSE);
         IPartitionList partitionFilter = this.viewCellFilter;
         Comparator<StorageUnitSnapshot.Entry> comparator = entryComparator(currentSortBy(), currentSortDir());
 
-        for (StorageUnitSnapshot.Unit unit : units) {
+        List<StorageUnitSnapshot.Unit> sortedUnits = new ArrayList<>(units);
+        sortedUnits.sort(unitComparator(currentUnitSortOrder()));
+
+        for (StorageUnitSnapshot.Unit unit : sortedUnits) {
             boolean unitCollapsed = searching
                     ? this.searchCollapsedIds.contains(unit.unitId())
                     : unit.collapsed();
@@ -448,7 +449,7 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
             List<StorageUnitSnapshot.Entry> partitionMatched = new ArrayList<>();
             for (StorageUnitSnapshot.Entry entry : unit.entries()) {
                 AEKey key = entry.key();
-                if (hasTypeFilter && !key.getType().getId().toString().equals(typeFilterId)) {
+                if (hasTypeFilter && !Boolean.TRUE.equals(keyTypeMap.get(key.getType()))) {
                     continue;
                 }
                 if (partitionFilter != null && !partitionFilter.isListed(key)) {
@@ -530,6 +531,48 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
         return dir == SortDir.DESCENDING ? base.reversed() : base;
     }
 
+    private static Comparator<StorageUnitSnapshot.Unit> unitComparator(int mode) {
+        return switch (mode) {
+            case 1 -> Comparator
+                    .comparingInt(StorageUnitSnapshot.Unit::priority)
+                    .thenComparing(StorageUnitSnapshot.Unit::title, String.CASE_INSENSITIVE_ORDER)
+                    .thenComparing(StorageUnitSnapshot.Unit::dimension)
+                    .thenComparingInt(u -> u.pos().getX())
+                    .thenComparingInt(u -> u.pos().getY())
+                    .thenComparingInt(u -> u.pos().getZ());
+            case 2 -> Comparator
+                    .comparing(StorageUnitSnapshot.Unit::title, String.CASE_INSENSITIVE_ORDER)
+                    .thenComparingInt((StorageUnitSnapshot.Unit u) -> -u.priority())
+                    .thenComparing(StorageUnitSnapshot.Unit::dimension)
+                    .thenComparingInt(u -> u.pos().getX())
+                    .thenComparingInt(u -> u.pos().getY())
+                    .thenComparingInt(u -> u.pos().getZ());
+            case 3 -> Comparator
+                    .comparingInt((StorageUnitSnapshot.Unit u) -> -u.totalTypes())
+                    .thenComparingInt((StorageUnitSnapshot.Unit u) -> -u.priority())
+                    .thenComparing(StorageUnitSnapshot.Unit::title, String.CASE_INSENSITIVE_ORDER)
+                    .thenComparing(StorageUnitSnapshot.Unit::dimension)
+                    .thenComparingInt(u -> u.pos().getX())
+                    .thenComparingInt(u -> u.pos().getY())
+                    .thenComparingInt(u -> u.pos().getZ());
+            case 4 -> Comparator
+                    .comparingDouble((StorageUnitSnapshot.Unit u) -> u.totalSlots() > 0
+                            ? -((double) u.usedSlots() / u.totalSlots())
+                            : 1.0)
+                    .thenComparingInt((StorageUnitSnapshot.Unit u) -> -u.fullnessState())
+                    .thenComparingInt((StorageUnitSnapshot.Unit u) -> -u.totalTypes())
+                    .thenComparingInt((StorageUnitSnapshot.Unit u) -> -u.priority())
+                    .thenComparing(StorageUnitSnapshot.Unit::title, String.CASE_INSENSITIVE_ORDER);
+            default -> Comparator
+                    .comparingInt((StorageUnitSnapshot.Unit u) -> -u.priority())
+                    .thenComparing(StorageUnitSnapshot.Unit::title, String.CASE_INSENSITIVE_ORDER)
+                    .thenComparing(StorageUnitSnapshot.Unit::dimension)
+                    .thenComparingInt(u -> u.pos().getX())
+                    .thenComparingInt(u -> u.pos().getY())
+                    .thenComparingInt(u -> u.pos().getZ());
+        };
+    }
+
     private boolean isAllCollapsed() {
         List<StorageUnitSnapshot.Unit> units = this.menu.getClientUnits();
         if (units.isEmpty()) {
@@ -590,13 +633,17 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
                 needRebuild = true;
             }
         }
-        String syncedFilter = this.menu.typeFilter == null ? "" : this.menu.typeFilter;
-        if (!Objects.equals(syncedFilter, this.lastSyncedTypeFilter)) {
-            this.lastSyncedTypeFilter = syncedFilter;
-            if (this.typeFilterOverride == null || Objects.equals(this.typeFilterOverride, syncedFilter)) {
-                this.typeFilterOverride = null;
+        if (this.menu.unitSortOrder != this.lastSyncedUnitSort) {
+            this.lastSyncedUnitSort = this.menu.unitSortOrder;
+            if (this.unitSortOverride < 0 || this.unitSortOverride == this.menu.unitSortOrder) {
+                this.unitSortOverride = -1;
                 needRebuild = true;
             }
+        }
+        Map<AEKeyType, Boolean> syncedKeyTypes = this.menu.getClientKeyTypeSelection().keyTypes();
+        if (!syncedKeyTypes.equals(this.lastSyncedKeyTypes)) {
+            this.lastSyncedKeyTypes = new HashMap<>(syncedKeyTypes);
+            needRebuild = true;
         }
         if (this.menu.terminalStyle != this.lastSyncedStyle) {
             this.lastSyncedStyle = this.menu.terminalStyle;
@@ -746,16 +793,21 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
             guiGraphics.fill(LIST_LEFT, rowTop, LIST_RIGHT, rowTop + ROW_H, COL_HEADER_HOVER);
         }
 
-        drawDisclosureTriangle(guiGraphics, 10, rowTop + 7, !header.collapsed());
+        // 最左侧：14×14 折叠/展开精灵按钮（复用 WidgetSprites.SHEET 短按钮底图 + unit_terminal_icons 箭头）
+        int toggleState = headerButtonState(unit.unitId(), 3, mx, my, TOGGLE_BTN_LEFT, rowTop + 2);
+        WidgetSprites.drawButton(guiGraphics, false, toggleState, TOGGLE_BTN_LEFT, rowTop + 2);
+        int toggleDy = toggleState == WidgetSprites.STATE_PRESSED ? 1 : 0;
+        guiGraphics.blit(TOGGLE_ICON_SHEET, TOGGLE_BTN_LEFT + 3, rowTop + 5 + toggleDy,
+                header.collapsed() ? 8 : 0, 0, 8, 8, TOGGLE_ICON_SHEET_SIZE, TOGGLE_ICON_SHEET_SIZE);
 
-        int titleX = 18;
+        int titleX = 24;
         if (unit.icon() != null && AEKeyRendering.get(unit.icon().getType()) != null) {
             guiGraphics.pose().pushPose();
-            guiGraphics.pose().translate(17.0F, rowTop + 3.0F, 0.0F);
+            guiGraphics.pose().translate(24.0F, rowTop + 3.0F, 0.0F);
             guiGraphics.pose().scale(0.75F, 0.75F, 1.0F);
             AEKeyRendering.drawInGui(Minecraft.getInstance(), guiGraphics, 0, 0, unit.icon());
             guiGraphics.pose().popPose();
-            titleX = 31;
+            titleX = 38;
         }
 
         int rightAnchor = LIST_RIGHT - 3;
@@ -821,18 +873,6 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
             return hovered ? WidgetSprites.STATE_PRESSED : WidgetSprites.STATE_NORMAL;
         }
         return hovered ? WidgetSprites.STATE_HOVER : WidgetSprites.STATE_NORMAL;
-    }
-
-    private static void drawDisclosureTriangle(GuiGraphics guiGraphics, int x, int y, boolean expanded) {
-        if (expanded) {
-            guiGraphics.fill(x, y, x + 5, y + 1, COL_ARROW);
-            guiGraphics.fill(x + 1, y + 1, x + 4, y + 2, COL_ARROW);
-            guiGraphics.fill(x + 2, y + 2, x + 3, y + 3, COL_ARROW);
-        } else {
-            guiGraphics.fill(x + 1, y - 1, x + 2, y + 4, COL_ARROW);
-            guiGraphics.fill(x + 2, y, x + 3, y + 3, COL_ARROW);
-            guiGraphics.fill(x + 3, y + 1, x + 4, y + 2, COL_ARROW);
-        }
     }
 
     private void drawSlotsRow(GuiGraphics guiGraphics, SlotsRow slotsRow, int visualRow, int mx, int my,
@@ -984,6 +1024,11 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
 
             if (row instanceof HeaderRow header) {
                 StorageUnitSnapshot.Unit unit = header.unit();
+                if (button == 0 && mx >= TOGGLE_BTN_LEFT && mx < TOGGLE_BTN_LEFT + BTN_SIZE) {
+                    this.pressedUnitId = unit.unitId();
+                    this.pressedBtn = 3;
+                    return true;
+                }
                 if (button == 0 && unit.hasPos() && mx >= LOCATE_BTN_LEFT && mx < LOCATE_BTN_RIGHT) {
                     this.pressedUnitId = unit.unitId();
                     this.pressedBtn = 2;
@@ -1002,14 +1047,7 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
                     return true;
                 }
                 if (button == 0) {
-                    if (!this.activeSearchQuery.isBlank()) {
-                        if (!this.searchCollapsedIds.remove(unit.unitId())) {
-                            this.searchCollapsedIds.add(unit.unitId());
-                        }
-                        rebuildRows();
-                    } else {
-                        sendUnitAction(unit.unitId(), StorageUnitActionPacket.ACTION_TOGGLE_COLLAPSE, 0, null);
-                    }
+                    toggleUnitCollapse(unit.unitId());
                 }
                 return true;
             }
@@ -1042,7 +1080,9 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
             int my = (int) mouseY - this.topPos;
             if (isInsideList(mx, my) && rowAt(my) instanceof HeaderRow header && header.unit().unitId() == unitId) {
                 StorageUnitSnapshot.Unit unit = header.unit();
-                if (kind == 2 && unit.hasPos() && mx >= LOCATE_BTN_LEFT && mx < LOCATE_BTN_RIGHT) {
+                if (kind == 3 && mx >= TOGGLE_BTN_LEFT && mx < TOGGLE_BTN_LEFT + BTN_SIZE) {
+                    toggleUnitCollapse(unitId);
+                } else if (kind == 2 && unit.hasPos() && mx >= LOCATE_BTN_LEFT && mx < LOCATE_BTN_RIGHT) {
                     sendUnitAction(unitId, StorageUnitActionPacket.ACTION_LOCATE, 0, null);
                 } else if (kind == 1 && hasConfigButton(unit)) {
                     int cfgLeft = configButtonLeft(unit);
@@ -1054,6 +1094,17 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
             return true;
         }
         return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    private void toggleUnitCollapse(int unitId) {
+        if (!this.activeSearchQuery.isBlank()) {
+            if (!this.searchCollapsedIds.remove(unitId)) {
+                this.searchCollapsedIds.add(unitId);
+            }
+            rebuildRows();
+        } else {
+            sendUnitAction(unitId, StorageUnitActionPacket.ACTION_TOGGLE_COLLAPSE, 0, null);
+        }
     }
 
     private void onConfigButtonClicked(StorageUnitSnapshot.Unit unit) {
@@ -1257,45 +1308,32 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
             implements Row {
     }
 
-    private final class TypeFilterButton extends IconButton {
+    private final class UnitSortButton extends IconButton {
 
-        TypeFilterButton() {
-            super(btn -> cycleTypeFilter(isHandlingRightClick() || hasShiftDown()));
-        }
-
-        @Nullable
-        @Override
-        protected Item getItemOverlay() {
-            String filterId = currentTypeFilterId();
-            if (filterId.equals(AEKeyType.items().getId().toString())) {
-                return Items.IRON_INGOT;
-            }
-            if (filterId.equals(AEKeyType.fluids().getId().toString())) {
-                return Items.WATER_BUCKET;
-            }
-            return null;
+        UnitSortButton() {
+            super(btn -> cycleUnitSort(isHandlingRightClick() || hasShiftDown()));
         }
 
         @Override
         protected Icon getIcon() {
-            return Icon.TYPE_FILTER_ALL;
+            return switch (currentUnitSortOrder()) {
+                case 1 -> Icon.ARROW_UP;
+                case 2 -> Icon.SORT_BY_NAME;
+                case 3 -> Icon.VIEW_MODE_STORED;
+                case 4 -> Icon.FULLNESS_HALF;
+                default -> Icon.PRIORITY;
+            };
         }
 
         @Override
         public List<Component> getTooltipMessage() {
-            String filterId = currentTypeFilterId();
-            Component currentDesc = Component.translatable("gui.ae_monitornet.unit_terminal.type_all");
-            if (!filterId.isEmpty()) {
-                for (AEKeyType keyType : AEKeyTypes.getAll()) {
-                    if (keyType.getId().toString().equals(filterId)) {
-                        currentDesc = keyType.getDescription();
-                        break;
-                    }
-                }
-            }
+            int mode = currentUnitSortOrder();
             return List.of(
-                    GuiText.ConfigureVisibleTypes.text(),
-                    currentDesc.copy().withStyle(ChatFormatting.GRAY));
+                    Component.translatable("gui.ae_monitornet.unit_terminal.unit_sort"),
+                    Component.translatable("gui.ae_monitornet.unit_terminal.unit_sort." + mode)
+                            .withStyle(ChatFormatting.GRAY),
+                    Component.translatable("gui.ae_monitornet.unit_terminal.unit_sort.hint")
+                            .withStyle(ChatFormatting.DARK_GRAY));
         }
     }
 

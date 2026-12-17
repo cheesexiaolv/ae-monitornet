@@ -28,6 +28,8 @@ import appeng.api.storage.ITerminalHost;
 import appeng.api.storage.MEStorage;
 import appeng.api.storage.SupplierStorage;
 import appeng.api.util.IConfigManager;
+import appeng.api.util.KeyTypeSelection;
+import appeng.api.util.KeyTypeSelectionHost;
 import appeng.menu.ISubMenu;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocators;
@@ -43,12 +45,13 @@ import appeng.util.inv.InternalInventoryHost;
  * 分组展示存储内容，支持定向存取、5 格视角元件过滤及远程配置/优先级调整。
  */
 public class StorageUnitTerminalPart extends AbstractDisplayPart
-        implements IStorageUnitTerminalHost, ITerminalHost, IViewCellStorage, InternalInventoryHost {
+        implements IStorageUnitTerminalHost, ITerminalHost, IViewCellStorage, InternalInventoryHost,
+                KeyTypeSelectionHost {
 
     private static final String KEY_STYLE = "ae_monitornetStyle";
     private static final String KEY_SORT = "ae_monitornetSort";
     private static final String KEY_SORT_DIR = "ae_monitornetSortDir";
-    private static final String KEY_TYPE_FILTER = "ae_monitornetTypeFilter";
+    private static final String KEY_UNIT_SORT = "ae_monitornetUnitSort";
     private static final String KEY_VIEW_CELL = "viewCell";
 
     public static final ResourceLocation MODEL_OFF =
@@ -67,10 +70,11 @@ public class StorageUnitTerminalPart extends AbstractDisplayPart
             .registerSetting(Settings.VIEW_MODE, ViewItems.STORED)
             .registerSetting(Settings.SORT_DIRECTION, SortDir.ASCENDING)
             .build();
+    private final KeyTypeSelection keyTypeSelection = new KeyTypeSelection(this::markDirty, keyType -> true);
     private int terminalStyle = TerminalSettingsNbt.DEFAULT_STYLE;
     private int sortOrder = 0;
     private int sortDir = 0;
-    private String typeFilter = "";
+    private int unitSortOrder = 0;
 
     public StorageUnitTerminalPart(IPartItem<?> partItem) {
         super(partItem, true);
@@ -198,14 +202,19 @@ public class StorageUnitTerminalPart extends AbstractDisplayPart
     }
 
     @Override
-    public String getTypeFilter() {
-        return this.typeFilter;
+    public int getUnitSortOrder() {
+        return this.unitSortOrder;
     }
 
     @Override
-    public void setTypeFilter(String keyTypeId) {
-        this.typeFilter = keyTypeId == null ? "" : keyTypeId;
+    public void setUnitSortOrder(int unitSortOrdinal) {
+        this.unitSortOrder = Math.max(0, Math.min(4, unitSortOrdinal));
         markDirty();
+    }
+
+    @Override
+    public KeyTypeSelection getKeyTypeSelection() {
+        return this.keyTypeSelection;
     }
 
     private void markDirty() {
@@ -221,11 +230,8 @@ public class StorageUnitTerminalPart extends AbstractDisplayPart
         data.putInt(KEY_STYLE, this.terminalStyle);
         data.putInt(KEY_SORT, this.sortOrder);
         data.putInt(KEY_SORT_DIR, this.sortDir);
-        if (!this.typeFilter.isEmpty()) {
-            data.putString(KEY_TYPE_FILTER, this.typeFilter);
-        } else {
-            data.remove(KEY_TYPE_FILTER);
-        }
+        data.putInt(KEY_UNIT_SORT, this.unitSortOrder);
+        this.keyTypeSelection.writeToNBT(data);
         this.viewCells.writeToNBT(data, KEY_VIEW_CELL, registries);
     }
 
@@ -241,7 +247,12 @@ public class StorageUnitTerminalPart extends AbstractDisplayPart
         if (data.contains(KEY_SORT_DIR)) {
             this.sortDir = data.getInt(KEY_SORT_DIR) == 1 ? 1 : 0;
         }
-        this.typeFilter = data.contains(KEY_TYPE_FILTER) ? data.getString(KEY_TYPE_FILTER) : "";
+        if (data.contains(KEY_UNIT_SORT)) {
+            this.unitSortOrder = Math.max(0, Math.min(4, data.getInt(KEY_UNIT_SORT)));
+        }
+        if (data.contains("enabledKeyTypes")) {
+            this.keyTypeSelection.readFromNBT(data, registries);
+        }
         this.viewCells.readFromNBT(data, KEY_VIEW_CELL, registries);
     }
 }

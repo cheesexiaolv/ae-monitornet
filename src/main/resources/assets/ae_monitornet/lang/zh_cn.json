@@ -52,5 +52,12 @@
   "gui.ae_monitornet.unit_terminal.tip.config_priority_shift": "Shift+左键：配置优先级（当前: %s）",
   "gui.ae_monitornet.unit_terminal.tip.config_priority_only": "配置存储优先级（当前: %s）",
   "gui.ae_monitornet.unit_terminal.tip.config_out_of_range": "目标不在客户端加载区块内，无法远程打开界面",
-  "gui.ae_monitornet.unit_terminal.return_back": "返回 ME存储单元终端"
+  "gui.ae_monitornet.unit_terminal.return_back": "返回 ME存储单元终端",
+  "gui.ae_monitornet.unit_terminal.unit_sort": "存储单元排序",
+  "gui.ae_monitornet.unit_terminal.unit_sort.0": "优先级（高→低）",
+  "gui.ae_monitornet.unit_terminal.unit_sort.1": "优先级（低→高）",
+  "gui.ae_monitornet.unit_terminal.unit_sort.2": "名称（A→Z）",
+  "gui.ae_monitornet.unit_terminal.unit_sort.3": "存储种类（多→少）",
+  "gui.ae_monitornet.unit_terminal.unit_sort.4": "槽位占用率（高→低）",
+  "gui.ae_monitornet.unit_terminal.unit_sort.hint": "左键/右键切换"
 }

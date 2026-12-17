@@ -52,5 +52,12 @@
   "gui.ae_monitornet.unit_terminal.tip.config_priority_shift": "Shift+Click: Set priority (current: %s)",
   "gui.ae_monitornet.unit_terminal.tip.config_priority_only": "Configure priority (current: %s)",
   "gui.ae_monitornet.unit_terminal.tip.config_out_of_range": "Target chunk not loaded on client; cannot open UI",
-  "gui.ae_monitornet.unit_terminal.return_back": "Return to ME Storage Unit Terminal"
+  "gui.ae_monitornet.unit_terminal.return_back": "Return to ME Storage Unit Terminal",
+  "gui.ae_monitornet.unit_terminal.unit_sort": "Sort Storage Units",
+  "gui.ae_monitornet.unit_terminal.unit_sort.0": "Priority (High to Low)",
+  "gui.ae_monitornet.unit_terminal.unit_sort.1": "Priority (Low to High)",
+  "gui.ae_monitornet.unit_terminal.unit_sort.2": "Name (A-Z)",
+  "gui.ae_monitornet.unit_terminal.unit_sort.3": "Stored Types (Most first)",
+  "gui.ae_monitornet.unit_terminal.unit_sort.4": "Cell Occupancy (Highest first)",
+  "gui.ae_monitornet.unit_terminal.unit_sort.hint": "Left/Right-click to cycle"
 }

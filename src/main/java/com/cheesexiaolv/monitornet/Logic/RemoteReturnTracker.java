@@ -12,8 +12,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.MenuType;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+
+import com.cheesexiaolv.monitornet.menu.StorageUnitTerminalMenu;
 
 import appeng.menu.AEBaseMenu;
 import appeng.menu.MenuOpener;
@@ -64,10 +66,13 @@ public final class RemoteReturnTracker {
     }
 
     @SubscribeEvent
-    public static void onContainerClose(PlayerContainerEvent.Close event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
-            // 仅当真正退出菜单回到玩家背包时清理（在 AEBaseMenu 之间切子界面如优先级页不清除）
-            if (player.containerMenu == player.inventoryMenu || !(player.containerMenu instanceof AEBaseMenu)) {
+    public static void onPlayerTick(PlayerTickEvent.Post event) {
+        if (ACTIVE.isEmpty()) {
+            return;
+        }
+        if (event.getEntity() instanceof ServerPlayer player && ACTIVE.containsKey(player.getUUID())) {
+            if (!(player.containerMenu instanceof AEBaseMenu)
+                    || player.containerMenu instanceof StorageUnitTerminalMenu) {
                 clear(player);
             }
         }
