@@ -11,6 +11,7 @@ import java.util.Set;
 
 import javax.annotation.Nullable;
 
+import com.cheesexiaolv.monitornet.Logic.RemoteReturnTracker;
 import com.cheesexiaolv.monitornet.Logic.StorageUnitScanner;
 import com.cheesexiaolv.monitornet.Logic.TerminalSettingsNbt;
 import com.cheesexiaolv.monitornet.Parts.IStorageUnitTerminalHost;
@@ -36,6 +37,7 @@ import appeng.api.config.Actionable;
 import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
+import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.networking.security.IActionHost;
 import appeng.api.stacks.AEFluidKey;
@@ -48,6 +50,7 @@ import appeng.menu.SlotSemantics;
 import appeng.menu.ToolboxMenu;
 import appeng.menu.guisync.GuiSync;
 import appeng.menu.implementations.MenuTypeBuilder;
+import appeng.menu.locator.MenuHostLocator;
 import appeng.menu.slot.RestrictedInputSlot;
 import appeng.util.Platform;
 
@@ -76,6 +79,8 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
     public int sortDir = 0;
     @GuiSync(5)
     public String typeFilter = "";
+    @GuiSync(6)
+    public int activeCraftingJobs = -1;
 
     private final IStorageUnitTerminalHost settingsHost;
     private final ToolboxMenu toolbox;
@@ -156,6 +161,17 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
 
         IGrid grid = getGrid();
         this.networkAvailable = grid != null;
+        if (grid == null) {
+            this.activeCraftingJobs = -1;
+        } else {
+            int activeJobs = 0;
+            for (ICraftingCPU cpu : grid.getCraftingService().getCpus()) {
+                if (cpu.isBusy()) {
+                    activeJobs++;
+                }
+            }
+            this.activeCraftingJobs = activeJobs;
+        }
 
         if (this.dirtyImmediate || ++this.scanCooldown >= SCAN_INTERVAL_TICKS) {
             this.dirtyImmediate = false;
@@ -280,8 +296,9 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
 
         if (action == StorageUnitActionPacket.ACTION_OPEN_UNIT_UI) {
             var unit = this.activeUnits.get(unitId);
-            if (unit != null) {
-                unit.openRemoteUi(player);
+            MenuHostLocator returnLocator = this.getLocator();
+            if (unit != null && unit.openRemoteUi(player) && returnLocator != null && player.containerMenu != this) {
+                RemoteReturnTracker.remember(player, returnMenuType(), returnLocator);
             }
             return;
         }
@@ -587,6 +604,10 @@ public class StorageUnitTerminalMenu extends AEBaseMenu {
 
     public int getClientRevision() {
         return this.clientRevision;
+    }
+
+    protected MenuType<?> returnMenuType() {
+        return TYPE;
     }
 
     @Nullable

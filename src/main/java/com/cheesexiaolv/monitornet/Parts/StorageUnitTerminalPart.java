@@ -14,10 +14,21 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
+import appeng.api.config.Settings;
+import appeng.api.config.SortDir;
+import appeng.api.config.SortOrder;
+import appeng.api.config.ViewItems;
 import appeng.api.implementations.blockentities.IViewCellStorage;
 import appeng.api.inventories.InternalInventory;
+import appeng.api.networking.IGrid;
 import appeng.api.parts.IPartItem;
 import appeng.api.parts.IPartModel;
+import appeng.api.storage.ILinkStatus;
+import appeng.api.storage.ITerminalHost;
+import appeng.api.storage.MEStorage;
+import appeng.api.storage.SupplierStorage;
+import appeng.api.util.IConfigManager;
+import appeng.menu.ISubMenu;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocators;
 import appeng.parts.PartModel;
@@ -32,7 +43,7 @@ import appeng.util.inv.InternalInventoryHost;
  * 分组展示存储内容，支持定向存取、5 格视角元件过滤及远程配置/优先级调整。
  */
 public class StorageUnitTerminalPart extends AbstractDisplayPart
-        implements IStorageUnitTerminalHost, IViewCellStorage, InternalInventoryHost {
+        implements IStorageUnitTerminalHost, ITerminalHost, IViewCellStorage, InternalInventoryHost {
 
     private static final String KEY_STYLE = "ae_monitornetStyle";
     private static final String KEY_SORT = "ae_monitornetSort";
@@ -51,6 +62,11 @@ public class StorageUnitTerminalPart extends AbstractDisplayPart
             new PartModel(MODEL_BASE, MODEL_ON, MODEL_STATUS_HAS_CHANNEL);
 
     private final AppEngInternalInventory viewCells = new AppEngInternalInventory(this, 5);
+    private final IConfigManager terminalConfig = IConfigManager.builder(this::markDirty)
+            .registerSetting(Settings.SORT_BY, SortOrder.AMOUNT)
+            .registerSetting(Settings.VIEW_MODE, ViewItems.STORED)
+            .registerSetting(Settings.SORT_DIRECTION, SortDir.ASCENDING)
+            .build();
     private int terminalStyle = TerminalSettingsNbt.DEFAULT_STYLE;
     private int sortOrder = 0;
     private int sortDir = 0;
@@ -104,6 +120,34 @@ public class StorageUnitTerminalPart extends AbstractDisplayPart
     @Override
     public InternalInventory getViewCellStorage() {
         return this.viewCells;
+    }
+
+    @Override
+    public IConfigManager getConfigManager() {
+        return this.terminalConfig;
+    }
+
+    @Override
+    public MEStorage getInventory() {
+        return new SupplierStorage(() -> {
+            IGrid grid = this.getMainNode().getGrid();
+            return grid != null ? grid.getStorageService().getInventory() : null;
+        });
+    }
+
+    @Override
+    public ILinkStatus getLinkStatus() {
+        return ILinkStatus.ofManagedNode(this.getMainNode());
+    }
+
+    @Override
+    public void returnToMainMenu(Player player, ISubMenu subMenu) {
+        MenuOpener.returnTo(StorageUnitTerminalMenu.TYPE, player, subMenu.getLocator());
+    }
+
+    @Override
+    public ItemStack getMainMenuIcon() {
+        return new ItemStack(this.getPartItem());
     }
 
     @Override

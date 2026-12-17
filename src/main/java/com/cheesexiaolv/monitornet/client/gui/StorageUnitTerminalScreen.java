@@ -30,7 +30,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import appeng.api.behaviors.ContainerItemStrategies;
 import appeng.api.behaviors.EmptyingAction;
@@ -60,15 +63,18 @@ import appeng.client.gui.widgets.ActionButton;
 import appeng.client.gui.widgets.IconButton;
 import appeng.client.gui.widgets.Scrollbar;
 import appeng.client.gui.widgets.SettingToggleButton;
+import appeng.client.gui.widgets.TabButton;
 import appeng.client.gui.widgets.ToolboxPanel;
 import appeng.client.gui.widgets.UpgradesPanel;
 import appeng.core.AEConfig;
 import appeng.core.localization.ButtonToolTips;
 import appeng.core.localization.GuiText;
 import appeng.core.localization.Tooltips;
+import appeng.core.network.serverbound.SwitchGuisPacket;
 import appeng.integration.abstraction.ItemListMod;
 import appeng.items.storage.ViewCellItem;
 import appeng.menu.SlotSemantics;
+import appeng.menu.me.crafting.CraftingStatusMenu;
 import appeng.util.prioritylist.IPartitionList;
 
 /**
@@ -99,17 +105,16 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
     private static final int V_INV_BOT = 107;
     private static final int V_FOOTER = 125;
 
-    // ---- 分组标题行内右侧按钮与状态条坐标（面板相对）----
-    private static final int LOCATE_BTN_LEFT = 156;
-    private static final int LOCATE_BTN_RIGHT = 168;
-    private static final int CONFIG_BTN_LEFT = 142;
-    private static final int CONFIG_BTN_RIGHT = 154;
+    // ---- 分组标题行内右侧按钮（14×14 复用 WidgetSprites）与状态条坐标（面板相对）----
+    private static final int BTN_SIZE = WidgetSprites.SHORT_W;
+    private static final int LOCATE_BTN_LEFT = 155;
+    private static final int LOCATE_BTN_RIGHT = LOCATE_BTN_LEFT + BTN_SIZE;
+    private static final int CONFIG_BTN_LEFT = 140;
     private static final int BAR_WIDTH = 30;
     private static final int BAR_INNER_W = 28;
 
     private static final int COL_ARROW = 0xFF4B4B4B;
     private static final int COL_HEADER_HOVER = 0x24FFFFFF;
-    private static final int COL_BTN_HOVER = 0x3CFFFFFF;
     private static final int COL_SLOT_HOVER = 0x80FFFFFF;
     private static final int COL_BAR_BORDER = 0xFF3A3A3A;
     private static final int COL_BAR_BG = 0xFF1E1E1E;
@@ -124,6 +129,7 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
 
     private final Scrollbar scrollbar;
     private final AETextField searchField;
+    private final TabButton craftingStatusBtn;
     private final SettingToggleButton<SortOrder> sortButton;
     private final SettingToggleButton<SortDir> sortDirButton;
     private final TypeFilterButton typeFilterButton;
@@ -146,12 +152,15 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
     @Nullable
     private String typeFilterOverride;
     private int lastRevision = -1;
+    private int lastSyncedStyle = -1;
     private int lastSyncedSort = -1;
     private int lastSyncedSortDir = -1;
     private String lastSyncedTypeFilter = "";
     private boolean lastSearchActive;
     private int expandedUnitCount;
     private int soleExpandedUnitId;
+    private int pressedUnitId = -1;
+    private int pressedBtn;
 
     public StorageUnitTerminalScreen(C menu, Inventory playerInventory, Component title, ScreenStyle style) {
         super(menu, playerInventory, title, style);
@@ -161,6 +170,13 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
         this.searchField = this.widgets.addTextField("search");
         this.searchField.setPlaceholder(GuiText.SearchPlaceholder.text());
         this.searchField.setResponder(this::onInternalSearchChanged);
+
+        // 右上角合成状态按钮（与 AE2 ME 终端一致，支持跳转合成监控并显示进行中的任务数）
+        this.craftingStatusBtn = new TabButton(
+                Icon.CRAFT_HAMMER,
+                GuiText.CraftingStatus.text(),
+                btn -> PacketDistributor.sendToServer(SwitchGuisPacket.openSubMenu(CraftingStatusMenu.TYPE)));
+        this.widgets.add("craftingStatus", this.craftingStatusBtn);
 
         // 右侧视角元件面板（有线版 5 格）与网络工具箱面板（背包携带网络工具时显示）
         List<Slot> viewCellSlots = menu.getSlots(SlotSemantics.VIEW_CELL);
@@ -204,8 +220,7 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
 
     @Override
     protected void init() {
-        int maxRows = Math.max(2, (this.height - HEADER_H - FOOTER_H - 54) / ROW_H);
-        this.visibleRows = Math.max(2, Math.min(maxRows, currentStyle().getRows(maxRows)));
+        this.visibleRows = computeVisibleRows();
         this.imageHeight = HEADER_H + FOOTER_H + this.visibleRows * ROW_H;
 
         super.init();
@@ -214,6 +229,11 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
             this.setInitialFocus(this.searchField);
         }
         resetScrollbar();
+    }
+
+    private int computeVisibleRows() {
+        int maxRows = Math.max(2, (this.height - HEADER_H - FOOTER_H - 54) / ROW_H);
+        return Math.max(2, Math.min(maxRows, currentStyle().getRows(maxRows)));
     }
 
     private boolean shouldAutoFocus() {
@@ -381,8 +401,7 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
 
     private void reinitialize() {
         storeSearchState();
-        this.children().removeAll(this.renderables);
-        this.renderables.clear();
+        new ArrayList<>(this.children()).forEach(this::removeWidget);
         this.init();
     }
 
@@ -579,6 +598,17 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
                 needRebuild = true;
             }
         }
+        if (this.menu.terminalStyle != this.lastSyncedStyle) {
+            this.lastSyncedStyle = this.menu.terminalStyle;
+            if (this.styleOverride < 0 || this.styleOverride == this.menu.terminalStyle) {
+                this.styleOverride = -1;
+                this.styleButton.set(currentStyle());
+                if (computeVisibleRows() != this.visibleRows) {
+                    reinitialize();
+                    return;
+                }
+            }
+        }
         if (this.styleOverride >= 0 && this.styleOverride == this.menu.terminalStyle) {
             this.styleOverride = -1;
             this.styleButton.set(currentStyle());
@@ -678,6 +708,17 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
             }
         }
 
+        if (this.craftingStatusBtn != null && this.menu.activeCraftingJobs > 0) {
+            int cx = this.craftingStatusBtn.getX() + (this.craftingStatusBtn.getWidth() - 18) / 2;
+            int cy = this.craftingStatusBtn.getY() + (this.craftingStatusBtn.getHeight() - 18) / 2;
+            StackSizeRenderer.renderSizeLabel(
+                    guiGraphics,
+                    this.font,
+                    (float) (cx - offsetX),
+                    (float) (cy - offsetY),
+                    String.valueOf(this.menu.activeCraftingJobs));
+        }
+
         if (!this.menu.networkAvailable) {
             int listH = this.visibleRows * ROW_H;
             guiGraphics.fill(LIST_LEFT, HEADER_H, LIST_RIGHT, HEADER_H + listH, COL_OFFLINE_BG);
@@ -719,32 +760,24 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
 
         int rightAnchor = LIST_RIGHT - 3;
 
-        // 最右侧：定位图钉按钮
+        // 最右侧：14×14 定位短按钮（复用 WidgetSprites.SHEET）
         if (unit.hasPos()) {
-            boolean locateHover = mx >= LOCATE_BTN_LEFT && mx < LOCATE_BTN_RIGHT
-                    && my >= rowTop + 2 && my < rowTop + ROW_H - 2;
-            if (locateHover) {
-                guiGraphics.fill(LOCATE_BTN_LEFT, rowTop + 2, LOCATE_BTN_RIGHT, rowTop + ROW_H - 2, COL_BTN_HOVER);
-            }
-            guiGraphics.blit(WidgetSprites.SHEET,
-                    LOCATE_BTN_LEFT + 3, rowTop + 4,
+            int locateState = headerButtonState(unit.unitId(), 2, mx, my, LOCATE_BTN_LEFT, rowTop + 2);
+            WidgetSprites.drawButtonWithIcon(guiGraphics, locateState, LOCATE_BTN_LEFT, rowTop + 2,
                     WidgetSprites.ICON_LOCATE_U, WidgetSprites.ICON_LOCATE_V,
                     WidgetSprites.ICON_LOCATE_W, WidgetSprites.ICON_LOCATE_H,
-                    WidgetSprites.SHEET_W, WidgetSprites.SHEET_H);
+                    WidgetSprites.ICON_LOCATE_DX, WidgetSprites.ICON_LOCATE_DY);
             rightAnchor = LOCATE_BTN_LEFT - 2;
         }
 
-        // 定位按钮左侧：配置齿轮按钮（远程打开 AE2 存储单元 UI 或修改优先级）
+        // 定位按钮左侧：14×14 配置短按钮（同样复用 WidgetSprites.SHEET 短按钮底图 + 齿轮图标）
         if (hasConfigButton(unit)) {
             int cfgLeft = configButtonLeft(unit);
-            int cfgRight = cfgLeft + 12;
-            boolean cfgHover = mx >= cfgLeft && mx < cfgRight
-                    && my >= rowTop + 2 && my < rowTop + ROW_H - 2;
-            if (cfgHover) {
-                guiGraphics.fill(cfgLeft, rowTop + 2, cfgRight, rowTop + ROW_H - 2, COL_BTN_HOVER);
-            }
+            int cfgState = headerButtonState(unit.unitId(), 1, mx, my, cfgLeft, rowTop + 2);
+            WidgetSprites.drawButton(guiGraphics, false, cfgState, cfgLeft, rowTop + 2);
+            float pressDy = cfgState == WidgetSprites.STATE_PRESSED ? 1.0F : 0.0F;
             guiGraphics.pose().pushPose();
-            guiGraphics.pose().translate(cfgLeft + 1.0F, rowTop + 4.0F, 0.0F);
+            guiGraphics.pose().translate(cfgLeft + 2.0F, rowTop + 4.0F + pressDy, 0.0F);
             guiGraphics.pose().scale(0.625F, 0.625F, 1.0F);
             Icon.COG.getBlitter().dest(0, 0).blit(guiGraphics);
             guiGraphics.pose().popPose();
@@ -780,6 +813,14 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
         FormattedCharSequence clipped = Language.getInstance().getVisualOrder(
                 this.font.substrByWidth(Component.literal(unit.title()), maxTitleW));
         guiGraphics.drawString(this.font, clipped, titleX, rowTop + 5, textColor, false);
+    }
+
+    private int headerButtonState(int unitId, int btnKind, int mx, int my, int bx, int by) {
+        boolean hovered = mx >= bx && mx < bx + BTN_SIZE && my >= by && my < by + BTN_SIZE;
+        if (this.pressedBtn == btnKind && this.pressedUnitId == unitId) {
+            return hovered ? WidgetSprites.STATE_PRESSED : WidgetSprites.STATE_NORMAL;
+        }
+        return hovered ? WidgetSprites.STATE_HOVER : WidgetSprites.STATE_NORMAL;
     }
 
     private static void drawDisclosureTriangle(GuiGraphics guiGraphics, int x, int y, boolean expanded) {
@@ -867,7 +908,7 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
         }
         if (hasConfigButton(unit)) {
             int cfgLeft = configButtonLeft(unit);
-            if (mx >= cfgLeft && mx < cfgLeft + 12) {
+            if (mx >= cfgLeft && mx < cfgLeft + BTN_SIZE) {
                 List<Component> tip = new ArrayList<>(2);
                 if (unit.canOpenUi() && isUnitLoadedOnClient(unit)) {
                     tip.add(Component.translatable("gui.ae_monitornet.unit_terminal.tip.config_open"));
@@ -944,13 +985,15 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
             if (row instanceof HeaderRow header) {
                 StorageUnitSnapshot.Unit unit = header.unit();
                 if (button == 0 && unit.hasPos() && mx >= LOCATE_BTN_LEFT && mx < LOCATE_BTN_RIGHT) {
-                    sendUnitAction(unit.unitId(), StorageUnitActionPacket.ACTION_LOCATE, 0, null);
+                    this.pressedUnitId = unit.unitId();
+                    this.pressedBtn = 2;
                     return true;
                 }
                 if (button == 0 && hasConfigButton(unit)) {
                     int cfgLeft = configButtonLeft(unit);
-                    if (mx >= cfgLeft && mx < cfgLeft + 12) {
-                        onConfigButtonClicked(unit);
+                    if (mx >= cfgLeft && mx < cfgLeft + BTN_SIZE) {
+                        this.pressedUnitId = unit.unitId();
+                        this.pressedBtn = 1;
                         return true;
                     }
                 }
@@ -985,6 +1028,32 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
         }
 
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && this.pressedBtn != 0) {
+            int unitId = this.pressedUnitId;
+            int kind = this.pressedBtn;
+            this.pressedUnitId = -1;
+            this.pressedBtn = 0;
+
+            int mx = (int) mouseX - this.leftPos;
+            int my = (int) mouseY - this.topPos;
+            if (isInsideList(mx, my) && rowAt(my) instanceof HeaderRow header && header.unit().unitId() == unitId) {
+                StorageUnitSnapshot.Unit unit = header.unit();
+                if (kind == 2 && unit.hasPos() && mx >= LOCATE_BTN_LEFT && mx < LOCATE_BTN_RIGHT) {
+                    sendUnitAction(unitId, StorageUnitActionPacket.ACTION_LOCATE, 0, null);
+                } else if (kind == 1 && hasConfigButton(unit)) {
+                    int cfgLeft = configButtonLeft(unit);
+                    if (mx >= cfgLeft && mx < cfgLeft + BTN_SIZE) {
+                        onConfigButtonClicked(unit);
+                    }
+                }
+            }
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 
     private void onConfigButtonClicked(StorageUnitSnapshot.Unit unit) {
@@ -1194,19 +1263,22 @@ public class StorageUnitTerminalScreen<C extends StorageUnitTerminalMenu> extend
             super(btn -> cycleTypeFilter(isHandlingRightClick() || hasShiftDown()));
         }
 
+        @Nullable
         @Override
-        protected Icon getIcon() {
+        protected Item getItemOverlay() {
             String filterId = currentTypeFilterId();
-            if (filterId.isEmpty()) {
-                return Icon.TYPE_FILTER_ALL;
-            }
             if (filterId.equals(AEKeyType.items().getId().toString())) {
-                return Icon.TYPE_FILTER_ITEMS;
+                return Items.IRON_INGOT;
             }
             if (filterId.equals(AEKeyType.fluids().getId().toString())) {
-                return Icon.TYPE_FILTER_FLUIDS;
+                return Items.WATER_BUCKET;
             }
-            return Icon.S_STORAGE;
+            return null;
+        }
+
+        @Override
+        protected Icon getIcon() {
+            return Icon.TYPE_FILTER_ALL;
         }
 
         @Override

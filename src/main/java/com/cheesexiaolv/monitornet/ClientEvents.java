@@ -1,6 +1,7 @@
 package com.cheesexiaolv.monitornet;
 
 import com.cheesexiaolv.monitornet.Init.ModItems;
+import com.cheesexiaolv.monitornet.client.RemoteReturnOverlay;
 import com.cheesexiaolv.monitornet.client.TerminalClientPackets;
 import com.cheesexiaolv.monitornet.client.gui.AdvancedThroughputMonitorScreen;
 import com.cheesexiaolv.monitornet.client.gui.StorageUnitTerminalScreen;
@@ -148,6 +149,7 @@ public class ClientEvents {
             // 网络类因此不必 import 客户端类型。
             MonitorNetNetwork.setClientHandler(TerminalClientPackets::handle);
             MonitorNetNetwork.setStorageUnitsClientHandler(TerminalClientPackets::handleStorageUnits);
+            MonitorNetNetwork.setRemoteReturnClientHandler(RemoteReturnOverlay::onStatePacket);
         });
     }
 

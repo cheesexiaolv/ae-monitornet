@@ -3,6 +3,7 @@ package com.cheesexiaolv.monitornet.network;
 import java.util.function.Consumer;
 
 import com.cheesexiaolv.monitornet.AeMonitorNet;
+import com.cheesexiaolv.monitornet.Logic.RemoteReturnTracker;
 import com.cheesexiaolv.monitornet.menu.StorageUnitTerminalMenu;
 
 import net.minecraft.server.level.ServerPlayer;
@@ -24,12 +25,14 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 @EventBusSubscriber(modid = AeMonitorNet.MODID, bus = Bus.MOD)
 public final class MonitorNetNetwork {
 
-    /** 协议版本：新增存储单元远程配置/优先级动作与快照能力位，协议号升至 "4"。 */
-    private static final String PROTOCOL_VERSION = "4";
+    /** 协议版本：新增远程返回状态/动作包，协议号升至 "5"。 */
+    private static final String PROTOCOL_VERSION = "5";
 
     private static Consumer<TerminalRowsPacket> clientHandler = message -> {
     };
     private static Consumer<StorageUnitsPacket> storageUnitsClientHandler = message -> {
+    };
+    private static Consumer<RemoteReturnStatePacket> remoteReturnClientHandler = message -> {
     };
 
     private MonitorNetNetwork() {
@@ -44,6 +47,12 @@ public final class MonitorNetNetwork {
     /** 客户端登记存储单元终端包处理器（只在客户端调用；服务端保持空实现）。 */
     public static void setStorageUnitsClientHandler(Consumer<StorageUnitsPacket> handler) {
         storageUnitsClientHandler = handler == null ? message -> {
+        } : handler;
+    }
+
+    /** 客户端登记远程返回状态包处理器（只在客户端调用；服务端保持空实现）。 */
+    public static void setRemoteReturnClientHandler(Consumer<RemoteReturnStatePacket> handler) {
+        remoteReturnClientHandler = handler == null ? message -> {
         } : handler;
     }
 
@@ -62,6 +71,16 @@ public final class MonitorNetNetwork {
         PacketDistributor.sendToServer(message);
     }
 
+    /** 服务端向客户端同步是否可从当前远程存储单元 UI 返回终端。 */
+    public static void sendRemoteReturnState(ServerPlayer player, RemoteReturnStatePacket message) {
+        PacketDistributor.sendToPlayer(player, message);
+    }
+
+    /** 客户端请求一键返回先前的存储单元终端。 */
+    public static void sendReturnToUnitTerminal() {
+        PacketDistributor.sendToServer(ReturnToUnitTerminalPacket.INSTANCE);
+    }
+
     @SubscribeEvent
     public static void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION).optional();
@@ -69,8 +88,12 @@ public final class MonitorNetNetwork {
                 MonitorNetNetwork::handleClientPayload);
         registrar.playToClient(StorageUnitsPacket.TYPE, StorageUnitsPacket.STREAM_CODEC,
                 MonitorNetNetwork::handleStorageUnitsClientPayload);
+        registrar.playToClient(RemoteReturnStatePacket.TYPE, RemoteReturnStatePacket.STREAM_CODEC,
+                MonitorNetNetwork::handleRemoteReturnStateClientPayload);
         registrar.playToServer(StorageUnitActionPacket.TYPE, StorageUnitActionPacket.STREAM_CODEC,
                 MonitorNetNetwork::handleStorageUnitServerPayload);
+        registrar.playToServer(ReturnToUnitTerminalPacket.TYPE, ReturnToUnitTerminalPacket.STREAM_CODEC,
+                MonitorNetNetwork::handleReturnToUnitTerminalServerPayload);
     }
 
     private static void handleClientPayload(TerminalRowsPacket payload, IPayloadContext context) {
@@ -95,6 +118,23 @@ public final class MonitorNetNetwork {
                     && serverPlayer.containerMenu instanceof StorageUnitTerminalMenu menu
                     && menu.containerId == payload.containerId()) {
                 menu.handleUnitAction(serverPlayer, payload);
+            }
+        });
+    }
+
+    private static void handleRemoteReturnStateClientPayload(RemoteReturnStatePacket payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (FMLEnvironment.dist.isClient()) {
+                remoteReturnClientHandler.accept(payload);
+            }
+        });
+    }
+
+    private static void handleReturnToUnitTerminalServerPayload(ReturnToUnitTerminalPacket payload,
+            IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer serverPlayer) {
+                RemoteReturnTracker.returnToTerminal(serverPlayer);
             }
         });
     }

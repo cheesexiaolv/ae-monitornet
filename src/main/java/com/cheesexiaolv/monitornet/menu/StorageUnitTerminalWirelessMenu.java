@@ -33,6 +33,11 @@ public class StorageUnitTerminalWirelessMenu extends StorageUnitTerminalMenu {
         return itemMenuHost == null ? ItemStack.EMPTY : itemMenuHost.getItemStack();
     }
 
+    @Override
+    protected MenuType<?> returnMenuType() {
+        return TYPE;
+    }
+
     @Nullable
     public WirelessTerminalMenuHost<?> getWirelessMenuHost() {
         return itemMenuHost instanceof WirelessTerminalMenuHost<?> host ? host : null;

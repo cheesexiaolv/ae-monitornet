@@ -21,6 +21,13 @@
       "left": 175,
       "top": 18
     },
+    "craftingStatus": {
+      "left": 171,
+      "top": -5,
+      "hideEdge": false,
+      "width": 20,
+      "height": 20
+    },
     "search": {
       "left": 104,
       "top": 4,
