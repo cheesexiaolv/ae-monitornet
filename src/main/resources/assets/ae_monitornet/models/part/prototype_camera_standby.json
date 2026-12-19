@@ -1,0 +1,6 @@
+{
+  "parent": "ae_monitornet:part/prototype_camera_on",
+  "textures": {
+    "front": "ae_monitornet:part/prototype_camera_lens_standby"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "parent": "ae2:item/part_base",
+  "textures": {
+    "body": "ae_monitornet:part/prototype_camera_body",
+    "front": "ae_monitornet:part/prototype_camera_lens_on"
+  },
+  "elements": [
+    {
+      "from": [5, 5, 9],
+      "to": [11, 11, 11],
+      "faces": {
+        "north": { "uv": [5, 5, 11, 11], "texture": "#body" },
+        "south": { "uv": [5, 5, 11, 11], "texture": "#body" },
+        "east":  { "uv": [6, 5, 8, 11], "texture": "#body" },
+        "west":  { "uv": [8, 5, 10, 11], "texture": "#body" },
+        "up":    { "uv": [5, 6, 11, 8], "texture": "#body" },
+        "down":  { "uv": [5, 8, 11, 10], "texture": "#body" }
+      }
+    },
+    {
+      "from": [3, 4, 7],
+      "to": [13, 12, 9],
+      "faces": {
+        "north": { "uv": [3, 4, 13, 12], "texture": "#front" },
+        "south": { "uv": [3, 4, 13, 12], "texture": "#body" },
+        "east":  { "uv": [2, 4, 4, 12], "texture": "#body" },
+        "west":  { "uv": [12, 4, 14, 12], "texture": "#body" },
+        "up":    { "uv": [3, 2, 13, 4], "texture": "#body" },
+        "down":  { "uv": [3, 12, 13, 14], "texture": "#body" }
+      }
+    },
+    {
+      "from": [5, 5, 6],
+      "to": [11, 11, 7],
+      "faces": {
+        "north": { "uv": [5, 5, 11, 11], "texture": "#front" },
+        "south": { "uv": [5, 5, 11, 11], "texture": "#body" },
+        "east":  { "uv": [1, 5, 2, 11], "texture": "#body" },
+        "west":  { "uv": [14, 5, 15, 11], "texture": "#body" },
+        "up":    { "uv": [5, 1, 11, 2], "texture": "#body" },
+        "down":  { "uv": [5, 14, 11, 15], "texture": "#body" }
+      }
+    }
+  ]
+}

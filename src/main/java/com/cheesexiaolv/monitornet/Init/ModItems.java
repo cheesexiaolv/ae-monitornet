@@ -6,6 +6,7 @@ import com.cheesexiaolv.monitornet.Items.WirelessStorageUnitTerminalItem;
 import com.cheesexiaolv.monitornet.Items.WirelessThroughputTerminalItem;
 import com.cheesexiaolv.monitornet.Parts.AdvancedThroughputMonitorPart;
 import com.cheesexiaolv.monitornet.Parts.MonitorRefs;
+import com.cheesexiaolv.monitornet.Parts.PrototypeCameraPart;
 import com.cheesexiaolv.monitornet.Parts.StorageUnitTerminalPart;
 import com.cheesexiaolv.monitornet.Parts.ThroughputMonitorPart;
 import com.cheesexiaolv.monitornet.Parts.ThroughputTerminalPart;
@@ -147,6 +148,15 @@ public class ModItems {
 
     public static final DeferredHolder<Item, Item> WIRELESS_STORAGE_UNIT_TERMINAL =
             ITEMS.register("wireless_storage_unit_terminal", ModItems::wirelessStorageUnitTerminal);
+
+    // 8. prototype ME camera: live feed cable part with power switch
+    public static final DeferredHolder<Item, PartItem<PrototypeCameraPart>> PROTOTYPE_CAMERA =
+            ITEMS.register("prototype_camera",
+                    () -> new PartItem<>(
+                            new Item.Properties(),
+                            PrototypeCameraPart.class,
+                            PrototypeCameraPart::new
+                    ));
 
     private static Item createWirelessStorageUnitTerminal() {
         if (AE2WtLibPlugin.isLoaded()) {

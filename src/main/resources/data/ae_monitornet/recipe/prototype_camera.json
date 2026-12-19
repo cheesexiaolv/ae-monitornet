@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IGI",
+    "PMP",
+    "IQI"
+  ],
+  "key": {
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "G": {
+      "item": "ae2:quartz_glass"
+    },
+    "P": {
+      "item": "ae2:calculation_processor"
+    },
+    "M": {
+      "item": "ae2:semi_dark_monitor"
+    },
+    "Q": {
+      "item": "ae2:quartz_fiber"
+    }
+  },
+  "result": {
+    "id": "ae_monitornet:prototype_camera",
+    "count": 1
+  }
+}

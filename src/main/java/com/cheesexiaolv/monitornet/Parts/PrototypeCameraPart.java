@@ -1,0 +1,167 @@
+package com.cheesexiaolv.monitornet.Parts;
+
+import com.cheesexiaolv.monitornet.AeMonitorNet;
+import com.cheesexiaolv.monitornet.menu.PrototypeCameraMenu;
+
+import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+
+import appeng.api.parts.IPartCollisionHelper;
+import appeng.api.parts.IPartItem;
+import appeng.api.parts.IPartModel;
+import appeng.menu.MenuOpener;
+import appeng.menu.locator.MenuLocators;
+import appeng.parts.AEBasePart;
+import appeng.parts.PartModel;
+
+/**
+ * 试作型 ME 摄像头（线缆部件）。
+ *
+ * <p>在开启且 ME 网络供电时实时读取面朝方向的画面，右键可在 GUI 中查看实时图像并切换开关。
+ * 对外保留 {@link #isCameraEnabled()}、{@link #isCameraOnline()}、{@link #getFacingDirection()} 与
+ * {@link #getCameraLensPos()}，供后续摄像头监控终端枚举与拉流使用。
+ */
+public class PrototypeCameraPart extends AEBasePart {
+
+    public static final double IDLE_POWER_ON = 1.0;
+    public static final double IDLE_POWER_OFF = 0.0;
+
+    private static final String TAG_ENABLED = "ae_monitornetCameraEnabled";
+
+    public static final ResourceLocation MODEL_OFF =
+            ResourceLocation.fromNamespaceAndPath(AeMonitorNet.MODID, "part/prototype_camera_off");
+    public static final ResourceLocation MODEL_STANDBY =
+            ResourceLocation.fromNamespaceAndPath(AeMonitorNet.MODID, "part/prototype_camera_standby");
+    public static final ResourceLocation MODEL_ON =
+            ResourceLocation.fromNamespaceAndPath(AeMonitorNet.MODID, "part/prototype_camera_on");
+
+    public static final IPartModel MODELS_OFF = new PartModel(MODEL_OFF);
+    public static final IPartModel MODELS_STANDBY = new PartModel(MODEL_STANDBY);
+    public static final IPartModel MODELS_ON = new PartModel(MODEL_ON);
+
+    private boolean cameraEnabled = true;
+
+    public PrototypeCameraPart(IPartItem<?> partItem) {
+        super(partItem);
+        getMainNode().setIdlePowerUsage(IDLE_POWER_ON);
+    }
+
+    @Override
+    protected boolean shouldSendPowerStateToClient() {
+        return true;
+    }
+
+    public boolean isCameraEnabled() {
+        return this.cameraEnabled;
+    }
+
+    public void setCameraEnabled(boolean enabled) {
+        if (this.cameraEnabled == enabled) {
+            return;
+        }
+        this.cameraEnabled = enabled;
+        getMainNode().setIdlePowerUsage(enabled ? IDLE_POWER_ON : IDLE_POWER_OFF);
+        if (getHost() != null) {
+            getHost().markForSave();
+            getHost().markForUpdate();
+        }
+    }
+
+    public boolean isCameraOnline() {
+        return isPowered() && this.cameraEnabled;
+    }
+
+    public Direction getFacingDirection() {
+        Direction side = getSide();
+        return side != null ? side : Direction.NORTH;
+    }
+
+    /** 镜头在世界坐标系中的采样原点（位于部件前端外壳之外少许，避免裁剪到自身模型）。 */
+    public Vec3 getCameraLensPos() {
+        if (getBlockEntity() == null) {
+            return Vec3.ZERO;
+        }
+        Direction dir = getFacingDirection();
+        return Vec3.atCenterOf(getBlockEntity().getBlockPos())
+                .add(dir.getStepX() * 0.48, dir.getStepY() * 0.48, dir.getStepZ() * 0.48);
+    }
+
+    @Override
+    public boolean onUseItemOn(ItemStack heldItem, Player player, InteractionHand hand, Vec3 pos) {
+        if (super.onUseItemOn(heldItem, player, hand, pos)) {
+            return true;
+        }
+        return openMenu(player);
+    }
+
+    @Override
+    public boolean onUseWithoutItem(Player player, Vec3 pos) {
+        return openMenu(player);
+    }
+
+    private boolean openMenu(Player player) {
+        if (!isClientSide()) {
+            MenuOpener.open(PrototypeCameraMenu.TYPE, player, MenuLocators.forPart(this));
+        }
+        return true;
+    }
+
+    @Override
+    public void getBoxes(IPartCollisionHelper bch) {
+        bch.addBox(3, 4, 1, 13, 12, 6);
+    }
+
+    @Override
+    public IPartModel getStaticModels() {
+        if (!isPowered()) {
+            return MODELS_OFF;
+        }
+        return this.cameraEnabled ? MODELS_ON : MODELS_STANDBY;
+    }
+
+    @Override
+    public void writeToNBT(CompoundTag data, HolderLookup.Provider registries) {
+        super.writeToNBT(data, registries);
+        data.putBoolean(TAG_ENABLED, this.cameraEnabled);
+    }
+
+    @Override
+    public void readFromNBT(CompoundTag data, HolderLookup.Provider registries) {
+        super.readFromNBT(data, registries);
+        this.cameraEnabled = !data.contains(TAG_ENABLED) || data.getBoolean(TAG_ENABLED);
+        getMainNode().setIdlePowerUsage(this.cameraEnabled ? IDLE_POWER_ON : IDLE_POWER_OFF);
+    }
+
+    @Override
+    public void writeToStream(RegistryFriendlyByteBuf data) {
+        super.writeToStream(data);
+        data.writeBoolean(this.cameraEnabled);
+    }
+
+    @Override
+    public boolean readFromStream(RegistryFriendlyByteBuf data) {
+        boolean superChanged = super.readFromStream(data);
+        boolean wasEnabled = this.cameraEnabled;
+        this.cameraEnabled = data.readBoolean();
+        return superChanged || (wasEnabled != this.cameraEnabled);
+    }
+
+    @Override
+    public void writeVisualStateToNBT(CompoundTag data) {
+        super.writeVisualStateToNBT(data);
+        data.putBoolean(TAG_ENABLED, this.cameraEnabled);
+    }
+
+    @Override
+    public void readVisualStateFromNBT(CompoundTag data) {
+        super.readVisualStateFromNBT(data);
+        this.cameraEnabled = !data.contains(TAG_ENABLED) || data.getBoolean(TAG_ENABLED);
+    }
+}

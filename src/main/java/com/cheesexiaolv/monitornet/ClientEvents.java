@@ -4,11 +4,13 @@ import com.cheesexiaolv.monitornet.Init.ModItems;
 import com.cheesexiaolv.monitornet.client.RemoteReturnOverlay;
 import com.cheesexiaolv.monitornet.client.TerminalClientPackets;
 import com.cheesexiaolv.monitornet.client.gui.AdvancedThroughputMonitorScreen;
+import com.cheesexiaolv.monitornet.client.gui.PrototypeCameraScreen;
 import com.cheesexiaolv.monitornet.client.gui.StorageUnitTerminalScreen;
 import com.cheesexiaolv.monitornet.client.gui.ThroughputTerminalScreen;
 import com.cheesexiaolv.monitornet.client.gui.WirelessStorageUnitTerminalScreen;
 import com.cheesexiaolv.monitornet.client.gui.WirelessThroughputTerminalScreen;
 import com.cheesexiaolv.monitornet.menu.AdvancedThroughputMonitorMenu;
+import com.cheesexiaolv.monitornet.menu.PrototypeCameraMenu;
 import com.cheesexiaolv.monitornet.menu.StorageUnitTerminalMenu;
 import com.cheesexiaolv.monitornet.menu.StorageUnitTerminalWirelessMenu;
 import com.cheesexiaolv.monitornet.menu.ThroughputTerminalMenu;
@@ -136,9 +138,15 @@ public class ClientEvents {
                     "/screens/storage_unit_terminal.json");
         }
 
+        InitScreens.register(
+                event,
+                PrototypeCameraMenu.TYPE,
+                PrototypeCameraScreen::new,
+                "/screens/ae_monitornet_camera.json");
+
         // 屏幕注册失败同样是"静默"的（菜单能开、但没有任何屏幕 → 客户端看不到界面，日志无痕），
         // 所以像部件模型 / 指南那样留一行启动日志作为"登记确实发生过"的直接证据。
-        LOGGER.info("Registered 5 menu screens (advanced monitor / 2 wired terminals / 2 wireless terminals)");
+        LOGGER.info("Registered 6 menu screens (advanced monitor / 2 wired terminals / 2 wireless terminals / camera)");
     }
 
     @SubscribeEvent

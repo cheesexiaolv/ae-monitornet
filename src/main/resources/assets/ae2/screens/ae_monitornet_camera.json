@@ -1,0 +1,19 @@
+{
+  "$schema": "schema.json",
+  "includes": ["common/common.json"],
+  "background": {
+    "texture": "guis/ae_monitornet_camera.png",
+    "srcRect": [0, 0, 224, 172]
+  },
+  "text": {
+    "dialog_title": {
+      "text": {
+        "translate": "item.ae_monitornet.prototype_camera"
+      },
+      "position": {
+        "left": 8,
+        "top": 6
+      }
+    }
+  }
+}

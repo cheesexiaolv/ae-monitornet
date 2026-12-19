@@ -2,6 +2,7 @@ package com.cheesexiaolv.monitornet;
 
 import com.cheesexiaolv.monitornet.Init.ModItems;
 import com.cheesexiaolv.monitornet.menu.AdvancedThroughputMonitorMenu;
+import com.cheesexiaolv.monitornet.menu.PrototypeCameraMenu;
 import com.cheesexiaolv.monitornet.menu.StorageUnitTerminalMenu;
 import com.cheesexiaolv.monitornet.menu.StorageUnitTerminalWirelessMenu;
 import com.cheesexiaolv.monitornet.menu.ThroughputTerminalMenu;
@@ -69,6 +70,7 @@ public class CommonEvents {
         registerMenu(registry, AppEng.makeId("wireless_throughput_terminal"), ThroughputTerminalWirelessMenu.TYPE);
         registerMenu(registry, AppEng.makeId("storage_unit_terminal"), StorageUnitTerminalMenu.TYPE);
         registerMenu(registry, AppEng.makeId("wireless_storage_unit_terminal"), StorageUnitTerminalWirelessMenu.TYPE);
+        registerMenu(registry, AppEng.makeId("prototype_camera"), PrototypeCameraMenu.TYPE);
     }
 
     private static void registerMenu(Registry<MenuType<?>> registry, ResourceLocation id, MenuType<?> type) {
