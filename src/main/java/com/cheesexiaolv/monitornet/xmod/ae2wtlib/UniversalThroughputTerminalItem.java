@@ -48,6 +48,17 @@ public class UniversalThroughputTerminalItem extends ItemWT {
     /** 降级日志只报一次（打开界面会反复走 getMenuHost，不能刷屏）。 */
     private static boolean loggedMissingDefinition;
 
+    /**
+     * 显式固定翻译键：{@code ae2wtlib_api} 的 {@code RegisterEvent(Registries.ITEM)} 监听器先于本模组
+     * {@code DeferredRegister} 执行时，{@code WTDefinitionBuilder} 构造器会在本实例尚未入物品注册表前调
+     * {@code getDescriptionId()}，原版默认实现会查到 {@code minecraft:air} 并把 {@code item.minecraft.air}
+     * 永久缓存进 {@code Item.descriptionId}（导致物品与 WUT 终端名显示成「空气」）。
+     */
+    @Override
+    protected String getOrCreateDescriptionId() {
+        return "item.ae_monitornet.wireless_throughput_terminal";
+    }
+
     /** WUT 里切到本终端时，它要知道该开哪个菜单（{@code ItemWT#open} 用这个）。 */
     @Override
     public MenuType<?> getMenuType(ItemMenuHostLocator locator, Player player) {

@@ -119,6 +119,9 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
 
     private Scrollbar scrollbar;
 
+    /** 左侧工具栏里的「终端尺寸」按钮（等待服务端 @GuiSync 同步后刷新视觉状态与行数）。 */
+    private final SettingToggleButton<TerminalStyle> styleButton;
+
     /** 左侧工具栏里的「全局速率单位」按钮（显示当前档位 t/s/m）。 */
     private RoutineToolbarButton routineButton;
 
@@ -144,6 +147,9 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
     /** 刚点击的尺寸档位（-1 = 用菜单同步过来的值）。 */
     private int styleOverride = -1;
 
+    /** 上一次已应用的服务端尺寸档位（首次收到 @GuiSync(9) 时重算 visibleRows）。 */
+    private int lastSyncedStyle = -1;
+
     public ThroughputTerminalScreen(C menu, Inventory playerInventory, Component title,
             ScreenStyle style) {
         super(menu, playerInventory, title, style);
@@ -167,7 +173,7 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
         //   那一次就没有任何 renderable 被登记，按钮就成了一个"永远不会被画、也点不到"的孤儿
         //   （reinitialize()/窗口缩放会再跑 init()，那时才会补上）。
         //   AE2 自己的 PatternAccessTermScreen 也是在构造函数里 addToLeftToolbar 的。
-        this.addToLeftToolbar(new SettingToggleButton<>(
+        this.styleButton = this.addToLeftToolbar(new SettingToggleButton<>(
                 Settings.TERMINAL_STYLE, currentStyle(), this::toggleTerminalStyle));
 
         // 全局速率单位：挂在左侧工具栏「终端风格」下方（addToLeftToolbar 是追加，
@@ -197,12 +203,12 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
         return values[Math.max(0, Math.min(values.length - 1, ordinal))];
     }
 
-    /** 终端尺寸档位 → 可见行数（短/中/长，公式同 AE2 的 TerminalStyle.getRows）。 */
+    /** 终端尺寸档位 → 可见行数（与 AE2 PatternAccessTermScreen 一致的边距 - 54、最少 2 行）。 */
     private int computeVisibleRows() {
-        int available = this.height - HEADER_H - FOOTER_H - 20;
-        int maxRows = Math.max(1, available / ROW_H);
+        int available = this.height - HEADER_H - FOOTER_H - 54;
+        int maxRows = Math.max(2, available / ROW_H);
         int rows = currentStyle().getRows(maxRows);
-        return Math.max(1, Math.min(rows, maxRows));
+        return Math.max(2, Math.min(rows, maxRows));
     }
 
     /** 列表区高度。 */
@@ -220,8 +226,7 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
 
     /** 改完尺寸档位后重建界面（清掉旧的控件再跑一次 init）。 */
     private void reinitialize() {
-        this.children().removeAll(this.renderables);
-        this.renderables.clear();
+        new ArrayList<>(this.children()).forEach(this::removeWidget);
         this.init();
     }
 
@@ -724,6 +729,24 @@ public class ThroughputTerminalScreen<C extends ThroughputTerminalMenu> extends 
     @Override
     protected void updateBeforeRender() {
         super.updateBeforeRender();
+        if (!this.title.getString().isEmpty()) {
+            this.setTextContent("dialog_title", this.title);
+        }
+        if (this.menu.terminalStyle != this.lastSyncedStyle) {
+            this.lastSyncedStyle = this.menu.terminalStyle;
+            if (this.styleOverride < 0 || this.styleOverride == this.menu.terminalStyle) {
+                this.styleOverride = -1;
+                this.styleButton.set(currentStyle());
+                if (computeVisibleRows() != this.visibleRows) {
+                    reinitialize();
+                    return;
+                }
+            }
+        }
+        if (this.styleOverride >= 0 && this.styleOverride == this.menu.terminalStyle) {
+            this.styleOverride = -1;
+            this.styleButton.set(currentStyle());
+        }
         this.windows.removeIf(window -> indexOf(window.rowId) < 0);
 
         if (this.menu.rowCount != this.lastRowCount) {

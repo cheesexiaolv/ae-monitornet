@@ -37,6 +37,11 @@ public class WirelessThroughputTerminalItem extends WirelessTerminalItem {
     }
 
     @Override
+    protected String getOrCreateDescriptionId() {
+        return "item.ae_monitornet.wireless_throughput_terminal";
+    }
+
+    @Override
     public MenuType<?> getMenuType() {
         return ThroughputTerminalWirelessMenu.TYPE;
     }
