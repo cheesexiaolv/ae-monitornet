@@ -25,7 +25,7 @@ import appeng.client.gui.style.ScreenStyle;
 
 /**
  * 试作型 ME 摄像头的客户端界面：16:9 实时监控画面（208×117），
- * 下方提供开关、视场角滑条、发光 / 夜视 / 全景开关；关闭时屏幕保持纯净黑屏无文字。
+ * 下方提供开关、视场角滑条、发光 / 夜视 / 全景开关；关闭时保留暗屏扫描线且无文字。
  */
 public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
 
@@ -117,6 +117,24 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
     public void removed() {
         super.removed();
         CameraFeedRenderer.invalidateFrame();
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        // AbstractContainerScreen#mouseDragged 只处理物品槽快捷拖拽，不会向 children() 转发，需显式转给滑条
+        if (button == 0 && this.fovSlider != null && this.fovSlider.isDragging()) {
+            return this.fovSlider.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && this.fovSlider != null && this.fovSlider.isDragging()) {
+            this.fovSlider.stopDragging();
+            return this.fovSlider.mouseReleased(mouseX, mouseY, button);
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 
     private boolean currentEnabled() {
@@ -226,9 +244,9 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
     public Vec3 getLensPosition() {
         Direction dir = getFacingDirection();
         return new Vec3(
-                this.menu.posX + 0.5 + dir.getStepX() * 0.48,
-                this.menu.posY + 0.5 + dir.getStepY() * 0.48,
-                this.menu.posZ + 0.5 + dir.getStepZ() * 0.48);
+                this.menu.posX + 0.5 + dir.getStepX() * 0.51,
+                this.menu.posY + 0.5 + dir.getStepY() * 0.51,
+                this.menu.posZ + 0.5 + dir.getStepZ() * 0.51);
     }
 
     public int getTargetKey() {
@@ -256,7 +274,7 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
             this.lastSyncedFov = this.menu.cameraFov;
             if (this.fovOverride == null || this.fovOverride == this.menu.cameraFov) {
                 this.fovOverride = null;
-                if (this.fovSlider != null) {
+                if (this.fovSlider != null && !this.fovSlider.isDragging()) {
                     this.fovSlider.syncFromFov(currentFov());
                 }
             }
@@ -333,12 +351,12 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
 
     private void drawPlaceholderOverlay(GuiGraphics guiGraphics, int vx, int vy, boolean feedActive) {
         guiGraphics.fill(vx, vy, vx + VIEW_W, vy + VIEW_H, COL_SCREEN_BG);
-        // 摄像头关闭时屏幕保持纯净黑屏，不显示任何文字或扫描线
-        if (!currentEnabled()) {
-            return;
-        }
         for (int y = vy + 1; y < vy + VIEW_H; y += 3) {
             guiGraphics.fill(vx, y, vx + VIEW_W, y + 1, COL_SCANLINE);
+        }
+        // 摄像头关闭时保留扫描线背景，不显示任何文字
+        if (!currentEnabled()) {
+            return;
         }
 
         Component primary;
@@ -391,10 +409,31 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
     private final class CameraFovSlider extends AbstractSliderButton {
 
         private int lastSentFov;
+        private boolean dragging;
 
         CameraFovSlider(int x, int y, int width, int height, int initialFov) {
             super(x, y, width, height, fovLabel(initialFov), fovToNormalized(initialFov));
             this.lastSentFov = initialFov;
+        }
+
+        boolean isDragging() {
+            return this.dragging;
+        }
+
+        void stopDragging() {
+            this.dragging = false;
+        }
+
+        @Override
+        public void onClick(double mouseX, double mouseY) {
+            this.dragging = true;
+            super.onClick(mouseX, mouseY);
+        }
+
+        @Override
+        public void onRelease(double mouseX, double mouseY) {
+            this.dragging = false;
+            super.onRelease(mouseX, mouseY);
         }
 
         void syncFromFov(int fov) {

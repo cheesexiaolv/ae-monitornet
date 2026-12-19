@@ -157,7 +157,7 @@ public class PrototypeCameraPart extends AEBasePart {
         }
         Direction dir = getFacingDirection();
         return Vec3.atCenterOf(getBlockEntity().getBlockPos())
-                .add(dir.getStepX() * 0.48, dir.getStepY() * 0.48, dir.getStepZ() * 0.48);
+                .add(dir.getStepX() * 0.51, dir.getStepY() * 0.51, dir.getStepZ() * 0.51);
     }
 
     @Override
@@ -183,15 +183,15 @@ public class PrototypeCameraPart extends AEBasePart {
     @Override
     public void getBoxes(IPartCollisionHelper bch) {
         // AE2 BusCollisionHelper 的局部 Z 轴指向部件面外侧（世界 Z = 16 - modelZ），
-        // 与 prototype_camera_on.json（collar 4..6 / body 2..4 / lens 1..2）逐像素对齐
-        bch.addBox(5, 5, 10, 11, 11, 12);
-        bch.addBox(3, 4, 12, 13, 12, 14);
-        bch.addBox(5, 5, 14, 11, 11, 15);
+        // 与 prototype_camera_on.json（collar 3..5 / body 1..3 / lens 0..1）逐像素对齐
+        bch.addBox(5, 5, 11, 11, 11, 13);
+        bch.addBox(3, 4, 13, 13, 12, 15);
+        bch.addBox(5, 5, 15, 11, 11, 16);
     }
 
     @Override
     public float getCableConnectionLength(AECableType cable) {
-        return 6.0F;
+        return 5.0F;
     }
 
     @Override

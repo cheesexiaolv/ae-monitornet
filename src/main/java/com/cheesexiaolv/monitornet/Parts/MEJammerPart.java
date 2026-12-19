@@ -39,15 +39,15 @@ public class MEJammerPart extends AEBasePart {
     @Override
     public void getBoxes(IPartCollisionHelper bch) {
         // AE2 BusCollisionHelper 的局部 Z 轴指向部件面外侧（世界 Z = 16 - modelZ），
-        // 与 me_jammer_on.json（collar 4..6 / body 2..4 / emitter 0..2）逐像素对齐
-        bch.addBox(5, 5, 10, 11, 11, 12);
-        bch.addBox(4, 4, 12, 12, 12, 14);
-        bch.addBox(4, 6, 14, 12, 10, 16);
+        // 与 me_jammer_on.json（collar 3..5 / body 1..3 / emitter 0..1）逐像素对齐
+        bch.addBox(5, 5, 11, 11, 11, 13);
+        bch.addBox(4, 4, 13, 12, 12, 15);
+        bch.addBox(4, 6, 15, 12, 10, 16);
     }
 
     @Override
     public float getCableConnectionLength(AECableType cable) {
-        return 6.0F;
+        return 5.0F;
     }
 
     @Override
