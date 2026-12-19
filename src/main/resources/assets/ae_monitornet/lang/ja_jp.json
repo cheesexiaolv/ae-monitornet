@@ -87,5 +87,12 @@
   "gui.ae_monitornet.camera.nv.off": "暗視: OFF",
   "gui.ae_monitornet.camera.pano.on": "全画面: ON",
   "gui.ae_monitornet.camera.pano.off": "全画面: OFF",
-  "item.ae_monitornet.me_jammer": "MEジャマー"
+  "item.ae_monitornet.me_jammer": "MEジャマー",
+  "gui.ae_monitornet.camera.btn.reset": "リセット",
+  "gui.ae_monitornet.camera.tip.power": "カメラの電源とライブ取得を切替",
+  "gui.ae_monitornet.camera.tip.glow": "映像内のエンティティ輪郭を強調表示",
+  "gui.ae_monitornet.camera.tip.nv": "暗い場所の映像を明るく補正",
+  "gui.ae_monitornet.camera.tip.pano": "ファインダー枠と座標オーバーレイを非表示",
+  "gui.ae_monitornet.camera.tip.fov": "ドラッグまたはホイールで視野角を調整 (30°–110°)",
+  "gui.ae_monitornet.camera.tip.reset": "視野角をデフォルト (70°) に戻す"
 }

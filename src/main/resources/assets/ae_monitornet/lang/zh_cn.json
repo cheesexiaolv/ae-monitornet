@@ -87,5 +87,12 @@
   "gui.ae_monitornet.camera.nv.off": "夜视: 关",
   "gui.ae_monitornet.camera.pano.on": "全景: 开",
   "gui.ae_monitornet.camera.pano.off": "全景: 关",
-  "item.ae_monitornet.me_jammer": "ME干扰器"
+  "item.ae_monitornet.me_jammer": "ME干扰器",
+  "gui.ae_monitornet.camera.btn.reset": "重置",
+  "gui.ae_monitornet.camera.tip.power": "切换摄像头供电与实时采集",
+  "gui.ae_monitornet.camera.tip.glow": "在监控画面中高亮显示实体轮廓",
+  "gui.ae_monitornet.camera.tip.nv": "提升暗处画面亮度",
+  "gui.ae_monitornet.camera.tip.pano": "隐藏取景框四角标线与坐标信息",
+  "gui.ae_monitornet.camera.tip.fov": "拖动或滚轮调整视野（30°–110°）",
+  "gui.ae_monitornet.camera.tip.reset": "恢复默认视场角（70°）"
 }

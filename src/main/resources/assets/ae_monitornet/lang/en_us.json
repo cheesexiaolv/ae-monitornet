@@ -87,5 +87,12 @@
   "gui.ae_monitornet.camera.nv.off": "NightVis: OFF",
   "gui.ae_monitornet.camera.pano.on": "Clean: ON",
   "gui.ae_monitornet.camera.pano.off": "Clean: OFF",
-  "item.ae_monitornet.me_jammer": "ME Jammer"
+  "item.ae_monitornet.me_jammer": "ME Jammer",
+  "gui.ae_monitornet.camera.btn.reset": "Reset",
+  "gui.ae_monitornet.camera.tip.power": "Toggle camera power and live capture",
+  "gui.ae_monitornet.camera.tip.glow": "Highlight entity outlines in the feed",
+  "gui.ae_monitornet.camera.tip.nv": "Brighten dark areas in the feed",
+  "gui.ae_monitornet.camera.tip.pano": "Hide viewfinder brackets and telemetry overlay",
+  "gui.ae_monitornet.camera.tip.fov": "Drag or scroll to adjust FOV (30°–110°)",
+  "gui.ae_monitornet.camera.tip.reset": "Reset field of view to default (70°)"
 }

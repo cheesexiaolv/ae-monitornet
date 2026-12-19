@@ -1,9 +1,9 @@
 {
   "$schema": "schema.json",
   "includes": ["common/common.json"],
-  "background": {
-    "texture": "guis/ae_monitornet_camera.png",
-    "srcRect": [0, 0, 224, 194]
+  "generatedBackground": {
+    "width": 210,
+    "height": 161
   },
   "text": {
     "dialog_title": {
@@ -14,6 +14,20 @@
         "left": 8,
         "top": 6
       }
+    }
+  },
+  "widgets": {
+    "fovSlider": {
+      "left": 8,
+      "top": 134,
+      "width": 114,
+      "height": 17
+    },
+    "resetFov": {
+      "left": 158,
+      "top": 133,
+      "width": 44,
+      "height": 20
     }
   }
 }
