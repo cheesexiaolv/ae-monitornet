@@ -11,6 +11,7 @@ import com.cheesexiaolv.monitornet.menu.PrototypeCameraMenu;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -23,16 +24,21 @@ import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
 
 /**
- * 试作型 ME 摄像头的客户端界面：显示 16:9 实时监控画面（208×117），并提供摄像头开关与状态读数。
+ * 试作型 ME 摄像头的客户端界面：16:9 实时监控画面（208×117），
+ * 下方提供开关、视场角滑条、发光 / 夜视 / 全景开关；关闭时屏幕保持纯净黑屏无文字。
  */
 public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
 
     private static final int GUI_WIDTH = 224;
-    private static final int GUI_HEIGHT = 172;
+    private static final int GUI_HEIGHT = 194;
     private static final int VIEW_X = 8;
     private static final int VIEW_Y = 20;
     private static final int VIEW_W = 208;
     private static final int VIEW_H = 117;
+
+    private static final int ROW1_Y = 146;
+    private static final int ROW2_Y = 168;
+    private static final int CTRL_H = 18;
 
     private static final int COL_SCREEN_BG = 0xFF10141C;
     private static final int COL_SCANLINE = 0x0CFFFFFF;
@@ -43,12 +49,29 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
     private static final int COL_OFF = 0xFF8A90A2;
     private static final int COL_NO_POWER = 0xFFF05A5A;
     private static final int COL_TEXT_LIGHT = 0xFFE6ECF5;
-    private static final int COL_TEXT_DIM = 0xFF9BA5B8;
 
     private FlatButton toggleButton;
+    private CameraFovSlider fovSlider;
+    private FlatButton glowButton;
+    private FlatButton nightVisionButton;
+    private FlatButton panoramicButton;
+
     @Nullable
     private Boolean enabledOverride;
+    @Nullable
+    private Integer fovOverride;
+    @Nullable
+    private Boolean glowOverride;
+    @Nullable
+    private Boolean nightVisionOverride;
+    @Nullable
+    private Boolean panoramicOverride;
+
     private boolean lastSyncedEnabled = true;
+    private int lastSyncedFov = PrototypeCameraPart.DEFAULT_FOV;
+    private boolean lastSyncedGlow;
+    private boolean lastSyncedNightVision;
+    private boolean lastSyncedPanoramic;
 
     public PrototypeCameraScreen(PrototypeCameraMenu menu, Inventory playerInventory, Component title,
             ScreenStyle style) {
@@ -61,10 +84,33 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
     protected void init() {
         super.init();
         this.lastSyncedEnabled = this.menu.cameraEnabled;
+        this.lastSyncedFov = this.menu.cameraFov;
+        this.lastSyncedGlow = this.menu.glowEnabled;
+        this.lastSyncedNightVision = this.menu.nightVisionEnabled;
+        this.lastSyncedPanoramic = this.menu.panoramicEnabled;
+
+        // 第一行：开关 (72) + 间距 (4) + 视场角滑条 (132) = 208
         this.toggleButton = addRenderableWidget(new FlatButton(
-                this.leftPos + 8, this.topPos + 146, 96, 18,
-                toggleLabel(currentEnabled()),
+                this.leftPos + 8, this.topPos + ROW1_Y, 72, CTRL_H,
+                switchLabel(currentEnabled()),
                 btn -> onTogglePressed()));
+        this.fovSlider = addRenderableWidget(new CameraFovSlider(
+                this.leftPos + 84, this.topPos + ROW1_Y, 132, CTRL_H,
+                currentFov()));
+
+        // 第二行：发光 (68) + 2 + 夜视 (68) + 2 + 全景 (68) = 208
+        this.glowButton = addRenderableWidget(new FlatButton(
+                this.leftPos + 8, this.topPos + ROW2_Y, 68, CTRL_H,
+                glowLabel(currentGlow()),
+                btn -> onGlowPressed()));
+        this.nightVisionButton = addRenderableWidget(new FlatButton(
+                this.leftPos + 78, this.topPos + ROW2_Y, 68, CTRL_H,
+                nightVisionLabel(currentNightVision()),
+                btn -> onNightVisionPressed()));
+        this.panoramicButton = addRenderableWidget(new FlatButton(
+                this.leftPos + 148, this.topPos + ROW2_Y, 68, CTRL_H,
+                panoramicLabel(currentPanoramic()),
+                btn -> onPanoramicPressed()));
     }
 
     @Override
@@ -77,18 +123,89 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
         return this.enabledOverride != null ? this.enabledOverride : this.menu.cameraEnabled;
     }
 
+    public int currentFov() {
+        int raw = this.fovOverride != null ? this.fovOverride : this.menu.cameraFov;
+        return Math.max(PrototypeCameraPart.MIN_FOV, Math.min(PrototypeCameraPart.MAX_FOV, raw));
+    }
+
+    public boolean currentGlow() {
+        return this.glowOverride != null ? this.glowOverride : this.menu.glowEnabled;
+    }
+
+    public boolean currentNightVision() {
+        return this.nightVisionOverride != null ? this.nightVisionOverride : this.menu.nightVisionEnabled;
+    }
+
+    public boolean currentPanoramic() {
+        return this.panoramicOverride != null ? this.panoramicOverride : this.menu.panoramicEnabled;
+    }
+
     private void onTogglePressed() {
         boolean next = !currentEnabled();
         this.enabledOverride = next;
         this.menu.sendSetCameraEnabled(next);
         CameraFeedRenderer.invalidateFrame();
+        refreshButtonLabels();
+    }
+
+    private void onGlowPressed() {
+        boolean next = !currentGlow();
+        this.glowOverride = next;
+        this.menu.sendSetGlowEnabled(next);
+        refreshButtonLabels();
+    }
+
+    private void onNightVisionPressed() {
+        boolean next = !currentNightVision();
+        this.nightVisionOverride = next;
+        this.menu.sendSetNightVisionEnabled(next);
+        refreshButtonLabels();
+    }
+
+    private void onPanoramicPressed() {
+        boolean next = !currentPanoramic();
+        this.panoramicOverride = next;
+        this.menu.sendSetPanoramicEnabled(next);
+        refreshButtonLabels();
+    }
+
+    private void refreshButtonLabels() {
         if (this.toggleButton != null) {
-            this.toggleButton.setMessage(toggleLabel(next));
+            this.toggleButton.setMessage(switchLabel(currentEnabled()));
+        }
+        if (this.glowButton != null) {
+            this.glowButton.setMessage(glowLabel(currentGlow()));
+        }
+        if (this.nightVisionButton != null) {
+            this.nightVisionButton.setMessage(nightVisionLabel(currentNightVision()));
+        }
+        if (this.panoramicButton != null) {
+            this.panoramicButton.setMessage(panoramicLabel(currentPanoramic()));
         }
     }
 
-    private static Component toggleLabel(boolean enabled) {
-        return Component.translatable(enabled ? "gui.ae_monitornet.camera.btn.on" : "gui.ae_monitornet.camera.btn.off");
+    private static Component switchLabel(boolean enabled) {
+        return Component.translatable(
+                enabled ? "gui.ae_monitornet.camera.btn.switch_on" : "gui.ae_monitornet.camera.btn.switch_off");
+    }
+
+    private static Component glowLabel(boolean enabled) {
+        return Component.translatable(
+                enabled ? "gui.ae_monitornet.camera.glow.on" : "gui.ae_monitornet.camera.glow.off");
+    }
+
+    private static Component nightVisionLabel(boolean enabled) {
+        return Component.translatable(
+                enabled ? "gui.ae_monitornet.camera.nv.on" : "gui.ae_monitornet.camera.nv.off");
+    }
+
+    private static Component panoramicLabel(boolean enabled) {
+        return Component.translatable(
+                enabled ? "gui.ae_monitornet.camera.pano.on" : "gui.ae_monitornet.camera.pano.off");
+    }
+
+    private static Component fovLabel(int fov) {
+        return Component.translatable("gui.ae_monitornet.camera.fov", fov);
     }
 
     public boolean isFeedActiveOnClient() {
@@ -115,8 +232,15 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
     }
 
     public int getTargetKey() {
-        return Objects.hash(this.menu.dimensionId, this.menu.posX, this.menu.posY, this.menu.posZ,
-                this.menu.facingOrdinal);
+        return Objects.hash(
+                this.menu.dimensionId,
+                this.menu.posX,
+                this.menu.posY,
+                this.menu.posZ,
+                this.menu.facingOrdinal,
+                currentFov(),
+                currentGlow(),
+                currentNightVision());
     }
 
     @Override
@@ -128,9 +252,34 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
                 this.enabledOverride = null;
             }
         }
-        if (this.toggleButton != null) {
-            this.toggleButton.setMessage(toggleLabel(currentEnabled()));
+        if (this.menu.cameraFov != this.lastSyncedFov) {
+            this.lastSyncedFov = this.menu.cameraFov;
+            if (this.fovOverride == null || this.fovOverride == this.menu.cameraFov) {
+                this.fovOverride = null;
+                if (this.fovSlider != null) {
+                    this.fovSlider.syncFromFov(currentFov());
+                }
+            }
         }
+        if (this.menu.glowEnabled != this.lastSyncedGlow) {
+            this.lastSyncedGlow = this.menu.glowEnabled;
+            if (this.glowOverride != null && this.glowOverride == this.menu.glowEnabled) {
+                this.glowOverride = null;
+            }
+        }
+        if (this.menu.nightVisionEnabled != this.lastSyncedNightVision) {
+            this.lastSyncedNightVision = this.menu.nightVisionEnabled;
+            if (this.nightVisionOverride != null && this.nightVisionOverride == this.menu.nightVisionEnabled) {
+                this.nightVisionOverride = null;
+            }
+        }
+        if (this.menu.panoramicEnabled != this.lastSyncedPanoramic) {
+            this.lastSyncedPanoramic = this.menu.panoramicEnabled;
+            if (this.panoramicOverride != null && this.panoramicOverride == this.menu.panoramicEnabled) {
+                this.panoramicOverride = null;
+            }
+        }
+        refreshButtonLabels();
     }
 
     @Override
@@ -144,7 +293,9 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
 
         if (feedActive && CameraFeedRenderer.hasValidFrame()) {
             CameraFeedRenderer.drawFeed(guiGraphics, vx, vy, VIEW_W, VIEW_H);
-            drawLiveOverlay(guiGraphics, vx, vy);
+            if (!currentPanoramic()) {
+                drawLiveOverlay(guiGraphics, vx, vy);
+            }
         } else {
             drawPlaceholderOverlay(guiGraphics, vx, vy, feedActive);
         }
@@ -182,19 +333,19 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
 
     private void drawPlaceholderOverlay(GuiGraphics guiGraphics, int vx, int vy, boolean feedActive) {
         guiGraphics.fill(vx, vy, vx + VIEW_W, vy + VIEW_H, COL_SCREEN_BG);
+        // 摄像头关闭时屏幕保持纯净黑屏，不显示任何文字或扫描线
+        if (!currentEnabled()) {
+            return;
+        }
         for (int y = vy + 1; y < vy + VIEW_H; y += 3) {
             guiGraphics.fill(vx, y, vx + VIEW_W, y + 1, COL_SCANLINE);
         }
 
         Component primary;
-        Component secondary = null;
         int primaryColor = COL_TEXT_LIGHT;
         if (!this.menu.networkPowered) {
             primary = Component.translatable("gui.ae_monitornet.camera.overlay.no_power");
             primaryColor = COL_NO_POWER;
-        } else if (!currentEnabled()) {
-            primary = Component.translatable("gui.ae_monitornet.camera.overlay.disabled");
-            secondary = Component.translatable("gui.ae_monitornet.camera.overlay.disabled_hint");
         } else if (CameraFeedRenderer.hasError()) {
             primary = Component.translatable("gui.ae_monitornet.camera.overlay.error");
             primaryColor = COL_NO_POWER;
@@ -205,12 +356,8 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
         }
 
         int pw = this.font.width(primary);
-        int centerY = vy + (VIEW_H - this.font.lineHeight) / 2 - (secondary != null ? 6 : 0);
+        int centerY = vy + (VIEW_H - this.font.lineHeight) / 2;
         guiGraphics.drawString(this.font, primary, vx + (VIEW_W - pw) / 2, centerY, primaryColor, false);
-        if (secondary != null) {
-            int sw = this.font.width(secondary);
-            guiGraphics.drawString(this.font, secondary, vx + (VIEW_W - sw) / 2, centerY + 12, COL_TEXT_DIM, false);
-        }
     }
 
     @Override
@@ -235,16 +382,50 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
         guiGraphics.fill(statusX - 8, 8, statusX - 3, 13, dotColor);
         guiGraphics.drawString(this.font, statusText, statusX, 6, textColor, false);
 
-        // 右下角朝向与功耗读数
-        Component dirName = Component.translatable("gui.ae_monitornet.camera.dir." + getFacingDirection().getName());
-        Component facingLine = Component.translatable("gui.ae_monitornet.camera.facing", dirName);
-        int fw = this.font.width(facingLine);
-        guiGraphics.drawString(this.font, facingLine, GUI_WIDTH - 10 - fw, 146, textColor, false);
+        // 状态灯左侧紧凑显示当前朝向
+        String dirShort = getFacingDirection().getName().toUpperCase(Locale.ROOT);
+        int dw = this.font.width(dirShort);
+        guiGraphics.drawString(this.font, dirShort, statusX - 14 - dw, 6, 0xFF5D6475, false);
+    }
 
-        String powerLine = currentEnabled()
-                ? String.format(Locale.ROOT, "%.1f AE/t", PrototypeCameraPart.IDLE_POWER_ON)
-                : "0 AE/t";
-        int pw = this.font.width(powerLine);
-        guiGraphics.drawString(this.font, powerLine, GUI_WIDTH - 10 - pw, 156, 0xFF5D6475, false);
+    private final class CameraFovSlider extends AbstractSliderButton {
+
+        private int lastSentFov;
+
+        CameraFovSlider(int x, int y, int width, int height, int initialFov) {
+            super(x, y, width, height, fovLabel(initialFov), fovToNormalized(initialFov));
+            this.lastSentFov = initialFov;
+        }
+
+        void syncFromFov(int fov) {
+            this.value = fovToNormalized(fov);
+            this.lastSentFov = fov;
+            updateMessage();
+        }
+
+        private int normalizedToFov() {
+            int span = PrototypeCameraPart.MAX_FOV - PrototypeCameraPart.MIN_FOV;
+            return PrototypeCameraPart.MIN_FOV + (int) Math.round(this.value * span);
+        }
+
+        private static double fovToNormalized(int fov) {
+            int span = PrototypeCameraPart.MAX_FOV - PrototypeCameraPart.MIN_FOV;
+            return Math.max(0.0, Math.min(1.0, (double) (fov - PrototypeCameraPart.MIN_FOV) / span));
+        }
+
+        @Override
+        protected void updateMessage() {
+            setMessage(fovLabel(normalizedToFov()));
+        }
+
+        @Override
+        protected void applyValue() {
+            int fov = normalizedToFov();
+            fovOverride = fov;
+            if (fov != this.lastSentFov) {
+                this.lastSentFov = fov;
+                menu.sendSetCameraFov(fov);
+            }
+        }
     }
 }

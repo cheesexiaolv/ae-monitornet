@@ -3,7 +3,7 @@
   "includes": ["common/common.json"],
   "background": {
     "texture": "guis/ae_monitornet_camera.png",
-    "srcRect": [0, 0, 224, 172]
+    "srcRect": [0, 0, 224, 194]
   },
   "text": {
     "dialog_title": {

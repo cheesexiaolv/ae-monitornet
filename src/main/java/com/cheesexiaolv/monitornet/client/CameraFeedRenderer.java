@@ -1,5 +1,9 @@
 package com.cheesexiaolv.monitornet.client;
 
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+
 import javax.annotation.Nullable;
 
 import com.cheesexiaolv.monitornet.AeMonitorNet;
@@ -21,6 +25,8 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.FogRenderer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.core.Direction;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
@@ -52,7 +58,10 @@ public final class CameraFeedRenderer {
     public static final int FEED_W = 416;
     public static final int FEED_H = 234;
     private static final long CAPTURE_INTERVAL_NS = 50_000_000L; // ~20 FPS
-    private static final float CAMERA_FOV_DEG = 70.0F;
+    private static final int FLAG_GLOWING = 6;
+
+    @Nullable
+    private static final Method SET_SHARED_FLAG = resolveSetSharedFlag();
 
     private static final ProbeCamera PROBE_CAMERA = new ProbeCamera();
 
@@ -137,19 +146,41 @@ public final class CameraFeedRenderer {
         float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(true);
         Vec3 lensPos = screen.getLensPosition();
         Direction facing = screen.getFacingDirection();
+        int fov = screen.currentFov();
+        boolean glow = screen.currentGlow();
+        boolean nightVision = screen.currentNightVision();
 
         Matrix4f prevProj = new Matrix4f(RenderSystem.getProjectionMatrix());
         VertexSorting prevSorting = RenderSystem.getVertexSorting();
 
+        boolean appliedTempNightVision = false;
+        List<Entity> tempGlowing = glow && SET_SHARED_FLAG != null ? new ArrayList<>() : List.of();
+
         capturing = true;
         try {
+            if (nightVision && !mc.player.hasEffect(MobEffects.NIGHT_VISION)) {
+                mc.player.getActiveEffectsMap().put(
+                        MobEffects.NIGHT_VISION,
+                        new MobEffectInstance(MobEffects.NIGHT_VISION, 400, 0, false, false, false));
+                appliedTempNightVision = true;
+                mc.gameRenderer.lightTexture().tick();
+            }
             mc.gameRenderer.lightTexture().updateLightTexture(partialTick);
+
+            if (glow && SET_SHARED_FLAG != null) {
+                for (Entity entity : level.entitiesForRendering()) {
+                    if (!entity.isCurrentlyGlowing()) {
+                        SET_SHARED_FLAG.invoke(entity, FLAG_GLOWING, true);
+                        tempGlowing.add(entity);
+                    }
+                }
+            }
 
             PROBE_CAMERA.configure(level, refEntity, lensPos, facing, partialTick);
 
             float renderDist = Math.max(32.0F, mc.options.getEffectiveRenderDistance() * 16.0F);
             Matrix4f proj = new Matrix4f().perspective(
-                    (float) Math.toRadians(CAMERA_FOV_DEG),
+                    (float) Math.toRadians(fov),
                     (float) FEED_W / (float) FEED_H,
                     0.05F,
                     renderDist * 4.0F);
@@ -169,6 +200,11 @@ public final class CameraFeedRenderer {
                     view,
                     proj);
 
+            if (glow) {
+                mc.levelRenderer.doEntityOutline();
+                mainTarget.bindWrite(false);
+            }
+
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, mainTarget.frameBufferId);
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, feedTarget.frameBufferId);
             GL30.glBlitFramebuffer(
@@ -187,12 +223,38 @@ public final class CameraFeedRenderer {
                 LOGGER.warn("Failed to render Prototype ME Camera feed", t);
             }
         } finally {
+            if (!tempGlowing.isEmpty() && SET_SHARED_FLAG != null) {
+                for (Entity entity : tempGlowing) {
+                    try {
+                        SET_SHARED_FLAG.invoke(entity, FLAG_GLOWING, false);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            if (appliedTempNightVision && mc.player != null) {
+                mc.player.getActiveEffectsMap().remove(MobEffects.NIGHT_VISION);
+                mc.gameRenderer.lightTexture().tick();
+                mc.gameRenderer.lightTexture().updateLightTexture(partialTick);
+            }
             capturing = false;
             RenderSystem.setProjectionMatrix(prevProj, prevSorting);
             mainTarget.bindWrite(true);
             RenderSystem.clear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
             FogRenderer.setupNoFog();
             RenderSystem.enableCull();
+        }
+    }
+
+    @Nullable
+    private static Method resolveSetSharedFlag() {
+        try {
+            Method m = Entity.class.getDeclaredMethod("setSharedFlag", int.class, boolean.class);
+            m.setAccessible(true);
+            return m;
+        } catch (Throwable t) {
+            LOGGER.warn("Entity#setSharedFlag unavailable; camera glow toggle will degrade to no-op: {}",
+                    t.toString());
+            return null;
         }
     }
 

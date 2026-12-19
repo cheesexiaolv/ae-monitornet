@@ -1,0 +1,6 @@
+{
+  "parent": "ae_monitornet:part/me_jammer_on",
+  "textures": {
+    "front": "ae_monitornet:part/me_jammer_front_off"
+  }
+}

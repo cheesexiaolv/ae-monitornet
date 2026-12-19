@@ -5,6 +5,7 @@ import com.cheesexiaolv.monitornet.Items.ThroughputMonitorConfigurator;
 import com.cheesexiaolv.monitornet.Items.WirelessStorageUnitTerminalItem;
 import com.cheesexiaolv.monitornet.Items.WirelessThroughputTerminalItem;
 import com.cheesexiaolv.monitornet.Parts.AdvancedThroughputMonitorPart;
+import com.cheesexiaolv.monitornet.Parts.MEJammerPart;
 import com.cheesexiaolv.monitornet.Parts.MonitorRefs;
 import com.cheesexiaolv.monitornet.Parts.PrototypeCameraPart;
 import com.cheesexiaolv.monitornet.Parts.StorageUnitTerminalPart;
@@ -156,6 +157,15 @@ public class ModItems {
                             new Item.Properties(),
                             PrototypeCameraPart.class,
                             PrototypeCameraPart::new
+                    ));
+
+    // 9. ME Jammer: placeholder cable part (functionality TBD)
+    public static final DeferredHolder<Item, PartItem<MEJammerPart>> ME_JAMMER =
+            ITEMS.register("me_jammer",
+                    () -> new PartItem<>(
+                            new Item.Properties(),
+                            MEJammerPart.class,
+                            MEJammerPart::new
                     ));
 
     private static Item createWirelessStorageUnitTerminal() {

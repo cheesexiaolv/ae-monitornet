@@ -77,5 +77,15 @@
   "gui.ae_monitornet.camera.dir.west": "西 (-X)",
   "gui.ae_monitornet.camera.dir.east": "东 (+X)",
   "gui.ae_monitornet.camera.dir.up": "上 (+Y)",
-  "gui.ae_monitornet.camera.dir.down": "下 (-Y)"
+  "gui.ae_monitornet.camera.dir.down": "下 (-Y)",
+  "gui.ae_monitornet.camera.btn.switch_on": "开关: 开",
+  "gui.ae_monitornet.camera.btn.switch_off": "开关: 关",
+  "gui.ae_monitornet.camera.fov": "视场角: %s°",
+  "gui.ae_monitornet.camera.glow.on": "发光: 开",
+  "gui.ae_monitornet.camera.glow.off": "发光: 关",
+  "gui.ae_monitornet.camera.nv.on": "夜视: 开",
+  "gui.ae_monitornet.camera.nv.off": "夜视: 关",
+  "gui.ae_monitornet.camera.pano.on": "全景: 开",
+  "gui.ae_monitornet.camera.pano.off": "全景: 关",
+  "item.ae_monitornet.me_jammer": "ME干扰器"
 }

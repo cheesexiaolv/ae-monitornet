@@ -1,0 +1,45 @@
+{
+  "parent": "ae2:item/part_base",
+  "textures": {
+    "body": "ae_monitornet:part/me_jammer_body",
+    "front": "ae_monitornet:part/me_jammer_front_on"
+  },
+  "elements": [
+    {
+      "from": [5, 5, 9],
+      "to": [11, 11, 11],
+      "faces": {
+        "north": { "uv": [5, 5, 11, 11], "texture": "#body" },
+        "south": { "uv": [5, 5, 11, 11], "texture": "#body" },
+        "east":  { "uv": [6, 5, 8, 11], "texture": "#body" },
+        "west":  { "uv": [8, 5, 10, 11], "texture": "#body" },
+        "up":    { "uv": [5, 6, 11, 8], "texture": "#body" },
+        "down":  { "uv": [5, 8, 11, 10], "texture": "#body" }
+      }
+    },
+    {
+      "from": [4, 4, 7],
+      "to": [12, 12, 9],
+      "faces": {
+        "north": { "uv": [4, 4, 12, 12], "texture": "#front" },
+        "south": { "uv": [4, 4, 12, 12], "texture": "#body" },
+        "east":  { "uv": [2, 4, 4, 12], "texture": "#body" },
+        "west":  { "uv": [12, 4, 14, 12], "texture": "#body" },
+        "up":    { "uv": [4, 2, 12, 4], "texture": "#body" },
+        "down":  { "uv": [4, 12, 12, 14], "texture": "#body" }
+      }
+    },
+    {
+      "from": [4, 6, 5],
+      "to": [12, 10, 7],
+      "faces": {
+        "north": { "uv": [4, 6, 12, 10], "texture": "#front" },
+        "south": { "uv": [4, 6, 12, 10], "texture": "#body" },
+        "east":  { "uv": [0, 6, 2, 10], "texture": "#body" },
+        "west":  { "uv": [14, 6, 16, 10], "texture": "#body" },
+        "up":    { "uv": [4, 0, 12, 2], "texture": "#body" },
+        "down":  { "uv": [4, 14, 12, 16], "texture": "#body" }
+      }
+    }
+  ]
+}

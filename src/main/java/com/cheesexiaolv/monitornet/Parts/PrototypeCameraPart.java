@@ -16,6 +16,7 @@ import net.minecraft.world.phys.Vec3;
 import appeng.api.parts.IPartCollisionHelper;
 import appeng.api.parts.IPartItem;
 import appeng.api.parts.IPartModel;
+import appeng.api.util.AECableType;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocators;
 import appeng.parts.AEBasePart;
@@ -32,8 +33,15 @@ public class PrototypeCameraPart extends AEBasePart {
 
     public static final double IDLE_POWER_ON = 1.0;
     public static final double IDLE_POWER_OFF = 0.0;
+    public static final int MIN_FOV = 30;
+    public static final int MAX_FOV = 110;
+    public static final int DEFAULT_FOV = 70;
 
     private static final String TAG_ENABLED = "ae_monitornetCameraEnabled";
+    private static final String TAG_FOV = "ae_monitornetCameraFov";
+    private static final String TAG_GLOW = "ae_monitornetCameraGlow";
+    private static final String TAG_NIGHT_VISION = "ae_monitornetCameraNightVision";
+    private static final String TAG_PANORAMIC = "ae_monitornetCameraPanoramic";
 
     public static final ResourceLocation MODEL_OFF =
             ResourceLocation.fromNamespaceAndPath(AeMonitorNet.MODID, "part/prototype_camera_off");
@@ -47,6 +55,10 @@ public class PrototypeCameraPart extends AEBasePart {
     public static final IPartModel MODELS_ON = new PartModel(MODEL_ON);
 
     private boolean cameraEnabled = true;
+    private int cameraFov = DEFAULT_FOV;
+    private boolean glowEnabled;
+    private boolean nightVisionEnabled;
+    private boolean panoramicEnabled;
 
     public PrototypeCameraPart(IPartItem<?> partItem) {
         super(partItem);
@@ -76,6 +88,61 @@ public class PrototypeCameraPart extends AEBasePart {
 
     public boolean isCameraOnline() {
         return isPowered() && this.cameraEnabled;
+    }
+
+    public int getCameraFov() {
+        return this.cameraFov;
+    }
+
+    public void setCameraFov(int fov) {
+        int clamped = Math.max(MIN_FOV, Math.min(MAX_FOV, fov));
+        if (this.cameraFov == clamped) {
+            return;
+        }
+        this.cameraFov = clamped;
+        markChanged();
+    }
+
+    public boolean isGlowEnabled() {
+        return this.glowEnabled;
+    }
+
+    public void setGlowEnabled(boolean enabled) {
+        if (this.glowEnabled == enabled) {
+            return;
+        }
+        this.glowEnabled = enabled;
+        markChanged();
+    }
+
+    public boolean isNightVisionEnabled() {
+        return this.nightVisionEnabled;
+    }
+
+    public void setNightVisionEnabled(boolean enabled) {
+        if (this.nightVisionEnabled == enabled) {
+            return;
+        }
+        this.nightVisionEnabled = enabled;
+        markChanged();
+    }
+
+    public boolean isPanoramicEnabled() {
+        return this.panoramicEnabled;
+    }
+
+    public void setPanoramicEnabled(boolean enabled) {
+        if (this.panoramicEnabled == enabled) {
+            return;
+        }
+        this.panoramicEnabled = enabled;
+        markChanged();
+    }
+
+    private void markChanged() {
+        if (getHost() != null) {
+            getHost().markForSave();
+        }
     }
 
     public Direction getFacingDirection() {
@@ -115,7 +182,16 @@ public class PrototypeCameraPart extends AEBasePart {
 
     @Override
     public void getBoxes(IPartCollisionHelper bch) {
-        bch.addBox(3, 4, 1, 13, 12, 6);
+        // AE2 BusCollisionHelper 的局部 Z 轴指向部件面外侧（世界 Z = 16 - modelZ），
+        // 与 prototype_camera_on.json（collar 4..6 / body 2..4 / lens 1..2）逐像素对齐
+        bch.addBox(5, 5, 10, 11, 11, 12);
+        bch.addBox(3, 4, 12, 13, 12, 14);
+        bch.addBox(5, 5, 14, 11, 11, 15);
+    }
+
+    @Override
+    public float getCableConnectionLength(AECableType cable) {
+        return 6.0F;
     }
 
     @Override
@@ -130,12 +206,22 @@ public class PrototypeCameraPart extends AEBasePart {
     public void writeToNBT(CompoundTag data, HolderLookup.Provider registries) {
         super.writeToNBT(data, registries);
         data.putBoolean(TAG_ENABLED, this.cameraEnabled);
+        data.putInt(TAG_FOV, this.cameraFov);
+        data.putBoolean(TAG_GLOW, this.glowEnabled);
+        data.putBoolean(TAG_NIGHT_VISION, this.nightVisionEnabled);
+        data.putBoolean(TAG_PANORAMIC, this.panoramicEnabled);
     }
 
     @Override
     public void readFromNBT(CompoundTag data, HolderLookup.Provider registries) {
         super.readFromNBT(data, registries);
         this.cameraEnabled = !data.contains(TAG_ENABLED) || data.getBoolean(TAG_ENABLED);
+        this.cameraFov = data.contains(TAG_FOV)
+                ? Math.max(MIN_FOV, Math.min(MAX_FOV, data.getInt(TAG_FOV)))
+                : DEFAULT_FOV;
+        this.glowEnabled = data.getBoolean(TAG_GLOW);
+        this.nightVisionEnabled = data.getBoolean(TAG_NIGHT_VISION);
+        this.panoramicEnabled = data.getBoolean(TAG_PANORAMIC);
         getMainNode().setIdlePowerUsage(this.cameraEnabled ? IDLE_POWER_ON : IDLE_POWER_OFF);
     }
 

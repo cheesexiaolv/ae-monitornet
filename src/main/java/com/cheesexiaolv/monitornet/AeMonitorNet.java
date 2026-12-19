@@ -1,6 +1,7 @@
 package com.cheesexiaolv.monitornet;
 
 import com.cheesexiaolv.monitornet.Init.ModItems;
+import com.cheesexiaolv.monitornet.Parts.MEJammerPart;
 import com.cheesexiaolv.monitornet.Parts.PrototypeCameraPart;
 import com.cheesexiaolv.monitornet.Parts.StorageUnitTerminalPart;
 import com.cheesexiaolv.monitornet.Parts.ThroughputTerminalPart;
@@ -71,6 +72,7 @@ public class AeMonitorNet {
                         output.accept(ModItems.STORAGE_UNIT_TERMINAL.get());
                         output.accept(ModItems.WIRELESS_STORAGE_UNIT_TERMINAL.get());
                         output.accept(ModItems.PROTOTYPE_CAMERA.get());
+                        output.accept(ModItems.ME_JAMMER.get());
                     })
                     .build());
 
@@ -108,8 +110,10 @@ public class AeMonitorNet {
                     StorageUnitTerminalPart.MODEL_ON,
                     PrototypeCameraPart.MODEL_OFF,
                     PrototypeCameraPart.MODEL_STANDBY,
-                    PrototypeCameraPart.MODEL_ON);
-            LOGGER.info("Registered 7 custom part models with AE2 (2 terminals off/on + prototype camera off/standby/on)");
+                    PrototypeCameraPart.MODEL_ON,
+                    MEJammerPart.MODEL_OFF,
+                    MEJammerPart.MODEL_ON);
+            LOGGER.info("Registered 9 custom part models with AE2 (2 terminals + camera + ME jammer)");
         } catch (IllegalStateException e) {
             // 只有"别的 mod 在构造期之前就把模型列表冻结了"才会走到这里；部件仍然能用，
             // 只是终端部件表面会退回默认模型，所以只记一条明确的警告、不让整个 mod 加载失败。

@@ -77,5 +77,15 @@
   "gui.ae_monitornet.camera.dir.west": "West (-X)",
   "gui.ae_monitornet.camera.dir.east": "East (+X)",
   "gui.ae_monitornet.camera.dir.up": "Up (+Y)",
-  "gui.ae_monitornet.camera.dir.down": "Down (-Y)"
+  "gui.ae_monitornet.camera.dir.down": "Down (-Y)",
+  "gui.ae_monitornet.camera.btn.switch_on": "Power: ON",
+  "gui.ae_monitornet.camera.btn.switch_off": "Power: OFF",
+  "gui.ae_monitornet.camera.fov": "FOV: %s°",
+  "gui.ae_monitornet.camera.glow.on": "Glow: ON",
+  "gui.ae_monitornet.camera.glow.off": "Glow: OFF",
+  "gui.ae_monitornet.camera.nv.on": "NightVis: ON",
+  "gui.ae_monitornet.camera.nv.off": "NightVis: OFF",
+  "gui.ae_monitornet.camera.pano.on": "Clean: ON",
+  "gui.ae_monitornet.camera.pano.off": "Clean: OFF",
+  "item.ae_monitornet.me_jammer": "ME Jammer"
 }
