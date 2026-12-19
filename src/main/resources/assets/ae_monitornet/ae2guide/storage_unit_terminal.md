@@ -3,7 +3,7 @@ navigation:
   parent: index.md
   title: ME Storage Unit Terminal
   icon: ae_monitornet:storage_unit_terminal
-  position: 10
+  position: 30
 item_ids:
   - ae_monitornet:storage_unit_terminal
   - ae_monitornet:wireless_storage_unit_terminal
@@ -11,31 +11,42 @@ item_ids:
 
 # ME Storage Unit Terminal
 
-<ItemImage id="ae_monitornet:storage_unit_terminal" scale="2" />
-<ItemImage id="ae_monitornet:wireless_storage_unit_terminal" scale="2" />
+<Row gap="16">
+  <ItemImage id="ae_monitornet:storage_unit_terminal" scale="3" />
+  <ItemImage id="ae_monitornet:wireless_storage_unit_terminal" scale="3" />
+</Row>
 
-The **ME Storage Unit Terminal** (and its wireless variant) groups network storage by **storage unit** — such as ME Drives and ME Storage Buses — instead of flattening everything into a single grid.
+The **ME Storage Unit Terminal** groups ME storage by physical **storage unit** — such as ME Drives and ME Storage Buses — instead of flattening everything into a single grid.
 
-## Browsing & Targeted Insertion
+## Folding & Targeted Insertion
 
-* Each storage unit is displayed as a collapsible section showing at least one row (even when empty).
+* Each storage unit forms a collapsible section and still shows one empty row when it holds no items.
 * **Only expanded units** accept inserted items:
-  * If exactly **one** unit is expanded, inserting anywhere in the terminal targets that unit.
-  * If **multiple** units are expanded, move the cursor over the desired unit's section before inserting. If that unit is full, the item will not spill over into other units.
-* Left toolbar controls include **Expand/Collapse All**, **Key Type Filter** (via AE2's native selector), and **Storage Unit Sorting**:
+  * If exactly **one** unit is expanded, inserting anywhere in the terminal places items into that unit.
+  * If **multiple** units are expanded, hover over the target unit's section before inserting. If that unit is full, items will not spill over into other units.
+
+## Sorting & Filtering
+
+* Use the left toolbar to **Expand/Collapse All**, filter **visible key types**, and cycle **Storage Unit Sorting**:
   * Priority (High → Low / Low → High)
   * Name (A → Z)
   * Stored Types (Most first)
   * Cell Occupancy (Highest first)
 
-## Highlighting & Remote Configuration
+## Locate & Remote Configuration
 
 * **Locate** highlights the storage unit block in the world.
-* **Configure** (left of Locate):
-  * Left-click to remotely open supported storage unit UIs (when the chunk is loaded on the client), with a **Return** button to jump straight back to the terminal.
-  * Shift+left-click to adjust the unit's storage priority directly.
+* **Configure** (to the left of Locate):
+  * **Left-click** remotely opens supported storage unit GUIs (when the target chunk is loaded), with a **Return** button to jump right back to this terminal.
+  * **Shift+left-click** edits the unit's storage priority directly.
+
+## <ItemLink id="ae_monitornet:wireless_storage_unit_terminal" />
+
+Works identically as an AE2 wireless terminal and integrates with AE2WTLib Universal Terminal when installed.
 
 ## Recipes
 
-<RecipeFor id="ae_monitornet:storage_unit_terminal" />
-<RecipeFor id="ae_monitornet:wireless_storage_unit_terminal" />
+<Row gap="16">
+  <RecipeFor id="ae_monitornet:storage_unit_terminal" />
+  <RecipeFor id="ae_monitornet:wireless_storage_unit_terminal" />
+</Row>
