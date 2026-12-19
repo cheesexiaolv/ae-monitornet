@@ -34,21 +34,22 @@ import appeng.client.gui.style.Blitter;
 import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.widgets.AE2Button;
+import appeng.client.gui.widgets.ITooltip;
 import appeng.client.gui.widgets.IconButton;
 import appeng.core.AppEng;
 
 /**
  * 试作型 ME 摄像头的客户端界面（AE2 1.21.1 原生风格）。
  *
- * <p>使用 {@code generatedBackground}（210×161）、左侧 {@code VerticalButtonBar}（4 枚 18×20 精灵开关）、
- * 凹槽 16:9 实时视口（外框 194×110，内画面 192×108）、底部 {@link ICompositeWidget} 视场角滑条与原生 {@link AE2Button} 重置按钮。
+ * <p>使用 {@code generatedBackground}（210×161）、左侧 {@code VerticalButtonBar}（3 枚 18×20 精灵开关：电源 / 夜视 / 全景）、
+ * 凹槽 16:9 实时视口（外框 194×110，内画面 192×108）、底部 {@link ICompositeWidget} 视场角滑条与带 tooltip 的原生 {@link AE2Button} 重置按钮。
  * 关闭时保留暗屏扫描线且无文字；所有面板文字色均读取 {@link PaletteColor} 以兼容暗黑资源包。
  */
 public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
 
     private static final ResourceLocation CAMERA_ICONS =
             ResourceLocation.fromNamespaceAndPath(AeMonitorNet.MODID, "textures/gui/camera_icons.png");
-    private static final int ICON_SHEET_W = 64;
+    private static final int ICON_SHEET_W = 48;
     private static final int ICON_SHEET_H = 32;
     private static final int ICON_SIZE = 16;
 
@@ -89,15 +90,12 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
     @Nullable
     private Integer fovOverride;
     @Nullable
-    private Boolean glowOverride;
-    @Nullable
     private Boolean nightVisionOverride;
     @Nullable
     private Boolean panoramicOverride;
 
     private boolean lastSyncedEnabled = true;
     private int lastSyncedFov = PrototypeCameraPart.DEFAULT_FOV;
-    private boolean lastSyncedGlow;
     private boolean lastSyncedNightVision;
     private boolean lastSyncedPanoramic;
 
@@ -107,7 +105,6 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
 
         this.lastSyncedEnabled = menu.cameraEnabled;
         this.lastSyncedFov = menu.cameraFov;
-        this.lastSyncedGlow = menu.glowEnabled;
         this.lastSyncedNightVision = menu.nightVisionEnabled;
         this.lastSyncedPanoramic = menu.panoramicEnabled;
 
@@ -118,28 +115,26 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
                         switchLabel(currentEnabled()),
                         Component.translatable("gui.ae_monitornet.camera.tip.power"))));
         addToLeftToolbar(new CameraToolbarToggleButton(
-                1, this::currentGlow, this::onGlowPressed,
-                () -> List.of(
-                        glowLabel(currentGlow()),
-                        Component.translatable("gui.ae_monitornet.camera.tip.glow"))));
-        addToLeftToolbar(new CameraToolbarToggleButton(
-                2, this::currentNightVision, this::onNightVisionPressed,
+                1, this::currentNightVision, this::onNightVisionPressed,
                 () -> List.of(
                         nightVisionLabel(currentNightVision()),
                         Component.translatable("gui.ae_monitornet.camera.tip.nv"))));
         addToLeftToolbar(new CameraToolbarToggleButton(
-                3, this::currentPanoramic, this::onPanoramicPressed,
+                2, this::currentPanoramic, this::onPanoramicPressed,
                 () -> List.of(
                         panoramicLabel(currentPanoramic()),
                         Component.translatable("gui.ae_monitornet.camera.tip.pano"))));
 
-        // 底部控制行：ICompositeWidget 凹槽 FOV 滑条 + 原生 AE2Button 重置按钮
+        // 底部控制行：ICompositeWidget 凹槽 FOV 滑条 + 带 tooltip 的原生 AE2Button 重置按钮
         this.fovSlider = new CameraFovSlider();
         this.widgets.add("fovSlider", this.fovSlider);
-        this.resetFovButton = this.widgets.addButton(
-                "resetFov",
+        this.resetFovButton = new TooltipAE2Button(
                 Component.translatable("gui.ae_monitornet.camera.btn.reset"),
-                this::onResetFovPressed);
+                btn -> onResetFovPressed(),
+                () -> List.of(
+                        Component.translatable("gui.ae_monitornet.camera.btn.reset"),
+                        Component.translatable("gui.ae_monitornet.camera.tip.reset")));
+        this.widgets.add("resetFov", this.resetFovButton);
     }
 
     @Override
@@ -157,10 +152,6 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
         return Math.max(PrototypeCameraPart.MIN_FOV, Math.min(PrototypeCameraPart.MAX_FOV, raw));
     }
 
-    public boolean currentGlow() {
-        return this.glowOverride != null ? this.glowOverride : this.menu.glowEnabled;
-    }
-
     public boolean currentNightVision() {
         return this.nightVisionOverride != null ? this.nightVisionOverride : this.menu.nightVisionEnabled;
     }
@@ -174,12 +165,6 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
         this.enabledOverride = next;
         this.menu.sendSetCameraEnabled(next);
         CameraFeedRenderer.invalidateFrame();
-    }
-
-    private void onGlowPressed() {
-        boolean next = !currentGlow();
-        this.glowOverride = next;
-        this.menu.sendSetGlowEnabled(next);
     }
 
     private void onNightVisionPressed() {
@@ -210,11 +195,6 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
     private static Component switchLabel(boolean enabled) {
         return Component.translatable(
                 enabled ? "gui.ae_monitornet.camera.btn.switch_on" : "gui.ae_monitornet.camera.btn.switch_off");
-    }
-
-    private static Component glowLabel(boolean enabled) {
-        return Component.translatable(
-                enabled ? "gui.ae_monitornet.camera.glow.on" : "gui.ae_monitornet.camera.glow.off");
     }
 
     private static Component nightVisionLabel(boolean enabled) {
@@ -262,7 +242,6 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
                 this.menu.posZ,
                 this.menu.facingOrdinal,
                 currentFov(),
-                currentGlow(),
                 currentNightVision());
     }
 
@@ -281,12 +260,6 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
                     && this.fovOverride != null
                     && this.fovOverride == this.menu.cameraFov) {
                 this.fovOverride = null;
-            }
-        }
-        if (this.menu.glowEnabled != this.lastSyncedGlow) {
-            this.lastSyncedGlow = this.menu.glowEnabled;
-            if (this.glowOverride != null && this.glowOverride == this.menu.glowEnabled) {
-                this.glowOverride = null;
             }
         }
         if (this.menu.nightVisionEnabled != this.lastSyncedNightVision) {
@@ -426,6 +399,32 @@ public class PrototypeCameraScreen extends AEBaseScreen<PrototypeCameraMenu> {
         guiGraphics.fill(x, y + h - 1, x + w, y + h, color);
         guiGraphics.fill(x, y, x + 1, y + h, color);
         guiGraphics.fill(x + w - 1, y, x + w, y + h, color);
+    }
+
+    /** 带悬停提示的原生 {@link AE2Button}（即使禁用态也展示功能说明）。 */
+    private static final class TooltipAE2Button extends AE2Button implements ITooltip {
+
+        private final Supplier<List<Component>> tooltipSupplier;
+
+        TooltipAE2Button(Component text, OnPress onPress, Supplier<List<Component>> tooltipSupplier) {
+            super(text, onPress);
+            this.tooltipSupplier = tooltipSupplier;
+        }
+
+        @Override
+        public List<Component> getTooltipMessage() {
+            return this.tooltipSupplier.get();
+        }
+
+        @Override
+        public Rect2i getTooltipArea() {
+            return new Rect2i(getX(), getY(), getWidth(), getHeight());
+        }
+
+        @Override
+        public boolean isTooltipAreaVisible() {
+            return this.visible;
+        }
     }
 
     /**

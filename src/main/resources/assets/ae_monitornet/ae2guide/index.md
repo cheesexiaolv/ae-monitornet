@@ -77,6 +77,11 @@ source differ.
 * A monitor and a terminal do not have to sit on the same cable, but they must be in the same ME network.
 * Several monitors can watch the same key; their readings are merged into a single row.
 
+## More Pages
+
+* [ME Storage Unit Terminal](storage_unit_terminal.md) — Browse, deposit into, sort, and remotely configure individual storage units.
+* [Prototype ME Camera](prototype_camera.md) — Cable-mounted live camera feed with FOV, night vision, and panoramic toggles.
+
 ## Tips
 
 * The rate is derived from samples, so a freshly placed monitor needs a couple of samples before the rate settles.

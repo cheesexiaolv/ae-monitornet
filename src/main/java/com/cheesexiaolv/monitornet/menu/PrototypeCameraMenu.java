@@ -37,10 +37,8 @@ public class PrototypeCameraMenu extends AEBaseMenu {
     @GuiSync(8)
     public int cameraFov = PrototypeCameraPart.DEFAULT_FOV;
     @GuiSync(9)
-    public boolean glowEnabled = false;
-    @GuiSync(10)
     public boolean nightVisionEnabled = false;
-    @GuiSync(11)
+    @GuiSync(10)
     public boolean panoramicEnabled = false;
 
     private final PrototypeCameraPart part;
@@ -50,7 +48,6 @@ public class PrototypeCameraMenu extends AEBaseMenu {
         this.part = part;
         registerClientAction("setCameraEnabled", Boolean.class, this::setCameraEnabled);
         registerClientAction("setCameraFov", Integer.class, this::setCameraFov);
-        registerClientAction("setGlowEnabled", Boolean.class, this::setGlowEnabled);
         registerClientAction("setNightVisionEnabled", Boolean.class, this::setNightVisionEnabled);
         registerClientAction("setPanoramicEnabled", Boolean.class, this::setPanoramicEnabled);
         if (!isClientSide()) {
@@ -71,7 +68,6 @@ public class PrototypeCameraMenu extends AEBaseMenu {
         this.networkPowered = this.part.isPowered();
         this.facingOrdinal = this.part.getFacingDirection().get3DDataValue();
         this.cameraFov = this.part.getCameraFov();
-        this.glowEnabled = this.part.isGlowEnabled();
         this.nightVisionEnabled = this.part.isNightVisionEnabled();
         this.panoramicEnabled = this.part.isPanoramicEnabled();
         if (this.part.getBlockEntity() != null) {
@@ -95,11 +91,6 @@ public class PrototypeCameraMenu extends AEBaseMenu {
         this.cameraFov = this.part.getCameraFov();
     }
 
-    private void setGlowEnabled(Boolean enabled) {
-        this.part.setGlowEnabled(Boolean.TRUE.equals(enabled));
-        this.glowEnabled = this.part.isGlowEnabled();
-    }
-
     private void setNightVisionEnabled(Boolean enabled) {
         this.part.setNightVisionEnabled(Boolean.TRUE.equals(enabled));
         this.nightVisionEnabled = this.part.isNightVisionEnabled();
@@ -116,10 +107,6 @@ public class PrototypeCameraMenu extends AEBaseMenu {
 
     public void sendSetCameraFov(int fov) {
         sendClientAction("setCameraFov", fov);
-    }
-
-    public void sendSetGlowEnabled(boolean enabled) {
-        sendClientAction("setGlowEnabled", enabled);
     }
 
     public void sendSetNightVisionEnabled(boolean enabled) {

@@ -1,9 +1,5 @@
 package com.cheesexiaolv.monitornet.client;
 
-import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.List;
-
 import javax.annotation.Nullable;
 
 import com.cheesexiaolv.monitornet.AeMonitorNet;
@@ -58,10 +54,6 @@ public final class CameraFeedRenderer {
     public static final int FEED_W = 416;
     public static final int FEED_H = 234;
     private static final long CAPTURE_INTERVAL_NS = 50_000_000L; // ~20 FPS
-    private static final int FLAG_GLOWING = 6;
-
-    @Nullable
-    private static final Method SET_SHARED_FLAG = resolveSetSharedFlag();
 
     private static final ProbeCamera PROBE_CAMERA = new ProbeCamera();
 
@@ -147,14 +139,12 @@ public final class CameraFeedRenderer {
         Vec3 lensPos = screen.getLensPosition();
         Direction facing = screen.getFacingDirection();
         int fov = screen.currentFov();
-        boolean glow = screen.currentGlow();
         boolean nightVision = screen.currentNightVision();
 
         Matrix4f prevProj = new Matrix4f(RenderSystem.getProjectionMatrix());
         VertexSorting prevSorting = RenderSystem.getVertexSorting();
 
         boolean appliedTempNightVision = false;
-        List<Entity> tempGlowing = glow && SET_SHARED_FLAG != null ? new ArrayList<>() : List.of();
 
         capturing = true;
         try {
@@ -166,15 +156,6 @@ public final class CameraFeedRenderer {
                 mc.gameRenderer.lightTexture().tick();
             }
             mc.gameRenderer.lightTexture().updateLightTexture(partialTick);
-
-            if (glow && SET_SHARED_FLAG != null) {
-                for (Entity entity : level.entitiesForRendering()) {
-                    if (!entity.isCurrentlyGlowing()) {
-                        SET_SHARED_FLAG.invoke(entity, FLAG_GLOWING, true);
-                        tempGlowing.add(entity);
-                    }
-                }
-            }
 
             PROBE_CAMERA.configure(level, refEntity, lensPos, facing, partialTick);
 
@@ -200,11 +181,6 @@ public final class CameraFeedRenderer {
                     view,
                     proj);
 
-            if (glow) {
-                mc.levelRenderer.doEntityOutline();
-                mainTarget.bindWrite(false);
-            }
-
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, mainTarget.frameBufferId);
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, feedTarget.frameBufferId);
             GL30.glBlitFramebuffer(
@@ -223,14 +199,6 @@ public final class CameraFeedRenderer {
                 LOGGER.warn("Failed to render Prototype ME Camera feed", t);
             }
         } finally {
-            if (!tempGlowing.isEmpty() && SET_SHARED_FLAG != null) {
-                for (Entity entity : tempGlowing) {
-                    try {
-                        SET_SHARED_FLAG.invoke(entity, FLAG_GLOWING, false);
-                    } catch (Throwable ignored) {
-                    }
-                }
-            }
             if (appliedTempNightVision && mc.player != null) {
                 mc.player.getActiveEffectsMap().remove(MobEffects.NIGHT_VISION);
                 mc.gameRenderer.lightTexture().tick();
@@ -242,19 +210,6 @@ public final class CameraFeedRenderer {
             RenderSystem.clear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
             FogRenderer.setupNoFog();
             RenderSystem.enableCull();
-        }
-    }
-
-    @Nullable
-    private static Method resolveSetSharedFlag() {
-        try {
-            Method m = Entity.class.getDeclaredMethod("setSharedFlag", int.class, boolean.class);
-            m.setAccessible(true);
-            return m;
-        } catch (Throwable t) {
-            LOGGER.warn("Entity#setSharedFlag unavailable; camera glow toggle will degrade to no-op: {}",
-                    t.toString());
-            return null;
         }
     }
 
